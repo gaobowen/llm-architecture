@@ -11,6 +11,46 @@ uv sync --locked
 uv run --locked python scripts/prepare_data.py --help
 ```
 
+## HySparse2 稠密模型
+
+[模型实现](HySparse2/)提供约 3.05 亿参数的默认配置和约 791 万参数的 `tiny` 配置。两者默认使用 4 路 mHC，按 HySparse2 论文固定残差混合矩阵为单位阵。两者共用 SmolLM2 的 49,152 词表，输入嵌入与输出头共享权重。[架构与实现取舍](docs/hysparse2.md)记录了层布局、mHC、分块选点和缓存语义。
+
+查看结构时仅在 PyTorch 的 `meta` 设备上建立模块，不分配完整权重。数据预处理本身无需安装 PyTorch。
+
+```bash
+uv run --locked --extra cpu python -m HySparse2
+uv run --locked --extra cpu python -m HySparse2 --tiny --verbose
+uv run --locked --extra cpu python -m HySparse2 --residual-mode mhc
+```
+
+可用 `HySparse2Config(residual_mode="mhc")` 启用完整 mHC，默认执行 20 轮 Sinkhorn 归一化。设为 `"standard"` 可切回单路普通残差，设为 `"mhc_identity"` 恢复默认配置。
+
+用小模型跑一次前向、反向传播和增量解码。换用默认模型时，测试长度要超过 1,152 才会实际淘汰历史位置。
+
+```bash
+uv run --locked --extra cpu python - <<'PY'
+import torch
+from HySparse2 import HySparse2Config, HySparse2ForCausalLM
+
+cfg = HySparse2Config.tiny()
+model = HySparse2ForCausalLM(cfg)
+ids = torch.randint(cfg.vocab_size, (1, 64))
+result = model(ids, labels=ids)
+result.loss.backward()
+print(result.logits.shape, result.loss.item())
+
+model.eval()
+with torch.inference_mode():
+    prefix = model.prefill(ids[:, :-1])
+    step = model(ids[:, -1:], cache=prefix, use_cache=True)
+    print(step.logits.shape, step.cache.length)
+PY
+```
+
+输入为等长的 `[batch, time]` 整数 ID。读取下方的 uint16 文件时，用 `torch.tensor(tokens[start:stop], dtype=torch.long)` 转换。传入未移位的 `labels`，模型内部执行下一词预测的移位，目标值 `-100` 不计入损失。EOS 作为普通输入 token，当前实现允许跨文档注意力。
+
+CPU 和 CUDA 12.6 版 PyTorch 分别由 `--extra cpu` 和 `--extra cu126` 选择，两者互斥。在训练机上使用 `uv sync --locked --extra cu126` 准备 GPU 依赖。使用时保留对应的 `--extra` 参数，并显式将模型和输入移到 CUDA 设备。
+
 ## 处理预训练数据
 
 将 `DATA_DIR` 设为原始数据的根目录。服务器上的实际目录见本地 `.env` 的训练数据文件夹一行。该文件包含 SSH 命令，切勿直接执行或 `source`。
@@ -75,10 +115,42 @@ offsets = np.memmap(root / "train.idx", dtype="<u8", mode="r")
 first_doc = tokens[offsets[0]:offsets[1]]
 ```
 
-### 开发检查
+## 训练 HySparse2
+
+[训练脚本](scripts/train.py)直接读取上一步生成的 `manifest.json`、`train.bin` 和 `val.bin`。训练命令的 `--data-dir` 指向**成品目录**，环境变量 `DATA_DIR` 仍指向原始数据根目录。每次新实验使用独立的空输出目录。
+
+在 CPU 上用小模型检查两个优化器、学习率调度、验证和保存。预览数据需至少有 257 个训练 token 和 65 个验证 token。
 
 ```bash
-uv run --locked pytest -q
-uv run --locked ruff check scripts tests
-uv run --locked ruff format --check scripts tests
+OMP_NUM_THREADS=2 uv run --locked --extra cpu python scripts/train.py \
+  --device cpu --tiny --data-dir "$DATA_DIR/processed/preview-1000" \
+  --output-dir runs/tiny --seq-len 64 --steps 4 --warmup-steps 2 --decay-steps 1 \
+  --eval-batches 1 --log-every 1
+```
+
+在 8 卡训练机上用 Bash 启动 DDP。以下是待实测的配置示例。每卡每次读 1 条 2,048 token 的序列，累积 4 次梯度，每次全局更新训练 65,536 个目标 token。先按 1,000 步的完整计划运行 5 步，检查显存、吞吐和验证损失。
+
+```bash
+run=(uv run --locked --extra cu126 torchrun --standalone --nproc-per-node=8
+  scripts/train.py --device cuda --precision bf16
+  --data-dir "$DATA_DIR/processed/smollm2" --output-dir runs/hysparse2-305m
+  --seq-len 2048 --batch-size 1 --grad-accum 4 --steps 1000
+  --log-every 10 --eval-every 100 --eval-batches 8 --save-every 100)
+
+"${run[@]}" --stop-after 5
+
+# 检查日志后，在同一 Bash 环境中接着训练到第 1,000 步
+"${run[@]}" --resume
+```
+
+- 完整计划由 `--steps` 或 `--train-tokens` 指定。两者都省略时按顺序训练一遍，丢弃末尾不足一次全局更新的部分。显式 token 预算必须是每步目标数的整数倍。数据不足时脚本会报错。
+- Muon 和 AdamW 共享 WSD 基础学习率，默认峰值 `--lr 0.001`。预热和衰减步数默认为总步数的 2% 和 20%，向下取整。可用 `--warmup-steps`、`--decay-steps` 和 `--min-lr-ratio` 覆盖。详见[参数分组及训练约定](docs/training.md)。
+- 输出目录包含 `config.json`、`metrics.jsonl` 和原子替换的 `latest.pt`。每次保存只保留最新检查点。中断后用相同的训练计划和输出目录加 `--resume`，去掉之前的 `--stop-after`。查看所有选项可运行 `uv run --locked --extra cpu python scripts/train.py --help`。
+
+## 开发检查
+
+```bash
+uv run --locked --extra cpu pytest -q
+uv run --locked --extra cpu ruff check HySparse2 scripts tests
+uv run --locked --extra cpu ruff format --check HySparse2 scripts tests
 ```
