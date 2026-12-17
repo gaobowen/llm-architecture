@@ -69,10 +69,14 @@ def test_selector_matches_dense_head_probabilities(cfg, queries, length, top_k):
             assert sorted(actual) == sorted(expected)
 
 
-def test_attention_and_gradients_match_dense_oracle(cfg):
-    q, k, v = inputs(cfg, 11, 19)
+@pytest.mark.parametrize(("queries", "length", "padding"), [(11, 19, 0), (13, 13, 12)])
+def test_attention_and_gradients_match_dense_oracle(cfg, queries, length, padding):
+    q, k, v = inputs(cfg, queries, length)
     sink = torch.randn(cfg.num_heads, requires_grad=True)
     ids = select_indices(q, k, cfg)
+    if padding:
+        # Exercise early causal rows and masked fallback addresses wrapping past K/V.
+        ids = torch.nn.functional.pad(ids, (0, padding), value=-1)
     full = full_attention(q, k, v, cfg)
     sparse = selected_attention(q, k, v, ids, sink, cfg)
     scores = dense_scores(q, k)

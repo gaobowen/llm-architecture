@@ -122,7 +122,10 @@ def select_indices(q: Tensor, k: Tensor, cfg: HySparse2Config) -> Tensor:
 
 def _selected_chunk(q: Tensor, k: Tensor, v: Tensor, indices: Tensor, sink: Tensor) -> Tensor:
     batch = torch.arange(q.size(0), device=q.device)[:, None, None]
-    safe = indices.clamp_min(0)
+    # Masked slots contribute zero, but indexing backward still groups
+    # their gradients by address. Avoid sending them all to KV row zero.
+    fallback = torch.arange(indices.size(-1), device=indices.device) % k.size(1)
+    safe = torch.where(indices >= 0, indices, fallback)
     # Gather once per query, not once per head. Shapes are [B, chunk, candidates, D].
     keys, values = k[batch, safe], v[batch, safe]
     scores = (q @ keys.transpose(-1, -2)) * (q.size(-1) ** -0.5)
