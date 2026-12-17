@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local training corpora, tokenized shards and checkpoints
+/data/
+/train-data/
+/processed/
+.token-cache/
+*.parquet
+*.json.gz
+*.jsonl.gz
+*.bin
+*.idx
+*.src
+/checkpoints/
+/runs/
+*.safetensors
+*.ckpt
+*.pth
+*.pt
