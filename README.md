@@ -49,7 +49,7 @@ PY
 
 输入为等长的 `[batch, time]` 整数 ID。读取下方的 uint16 文件时，用 `torch.tensor(tokens[start:stop], dtype=torch.long)` 转换。传入未移位的 `labels`，模型内部执行下一词预测的移位，目标值 `-100` 不计入损失。EOS 作为普通输入 token，当前实现允许跨文档注意力。
 
-CPU 和 CUDA 12.6 版 PyTorch 分别由 `--extra cpu` 和 `--extra cu126` 选择，两者互斥。在训练机上使用 `uv sync --locked --extra cu126` 准备 GPU 依赖。使用时保留对应的 `--extra` 参数，并显式将模型和输入移到 CUDA 设备。
+CPU 和 CUDA 12.6 版 PyTorch 分别由 `--extra cpu` 和 `--extra cu126` 选择，两者互斥。在训练机上使用 `UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" uv sync --locked --extra cu126` 准备独立 GPU 环境。使用时保留对应的 `--extra` 参数，并显式将模型和输入移到 CUDA 设备。
 
 ## 处理预训练数据
 
@@ -128,14 +128,15 @@ OMP_NUM_THREADS=2 uv run --locked --extra cpu python scripts/train.py \
   --eval-batches 1 --log-every 1
 ```
 
-在 8 卡训练机上用 Bash 启动 DDP。以下是待实测的配置示例。每卡每次读 1 条 2,048 token 的序列，累积 4 次梯度，每次全局更新训练 65,536 个目标 token。先按 1,000 步的完整计划运行 5 步，检查显存、吞吐和验证损失。
+在 8 卡训练机上用 Bash 启动 DDP。按[8 卡 A100 微批量实测](docs/hysparse2-micro-batch.md)，以下示例每卡每次读 4 条 2,048 token 的序列，累积 3 次梯度，每次全局更新训练 196,608 个目标 token。先按 1,000 步的完整计划运行 5 步，检查显存、吞吐和验证损失。
 
 ```bash
-run=(uv run --locked --extra cu126 torchrun --standalone --nproc-per-node=8
+run=(env UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2
+  uv run --locked --extra cu126 torchrun --standalone --nproc-per-node=8
   scripts/train.py --device cuda --precision bf16
   --data-dir "$DATA_DIR/processed/smollm2" --output-dir runs/hysparse2-305m
-  --seq-len 2048 --batch-size 1 --grad-accum 4 --steps 1000
-  --log-every 10 --eval-every 100 --eval-batches 8 --save-every 100)
+  --seq-len 2048 --batch-size 4 --grad-accum 3 --steps 1000
+  --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100)
 
 "${run[@]}" --stop-after 5
 

@@ -2,7 +2,7 @@
 
 运行命令见 [README](../README.md#训练-hysparse2)。[HySparse2 §4.1](https://arxiv.org/html/2609.26368v1#S4.SS1) 披露了 Muon、WSD 和预训练峰值学习率 0.001。下述辅助优化器分组、阶段比例及衰减曲线是本项目的实验选择。
 
-[8 卡 A100 的 5 步实测](hysparse2-8gpu-smoke.md)记录了预览集上的逐步吞吐、各卡训练峰值显存和验证损失。
+[首次 8 卡检查](hysparse2-8gpu-smoke.md)使用预览集。[性能分析](hysparse2-performance.md)定位了稀疏注意力的梯度回写瓶颈。合入优化后的[微批量实测](hysparse2-micro-batch.md)对比了每卡 1 到 6 条序列的显存占用和吞吐。
 
 ## 两个优化器，一次更新
 
