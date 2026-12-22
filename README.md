@@ -170,10 +170,29 @@ uv run --locked --offline --extra cu126 torchrun \
 
 每次验证使用同一段 196,608 个目标 token。训练日志自带每卡 PyTorch 分配峰值。如需复测整卡占用，在另一终端同步运行 `nvidia-smi --query-gpu=timestamp,index,memory.used,utilization.gpu,power.draw --format=csv,noheader,nounits -lms 1000`，将输出保存到独立的 CSV 文件。
 
+## 评测完整验证集和分领域 PPL
+
+[评测入口](scripts/evaluate.py) 从原生检查点读取模型配置和序列长度，无需加载优化器到 GPU。以下命令评测 HySparse2 305M 的最终检查点。将 `--checkpoint` 指向实际训练输出中的 `latest.pt`，每次评测使用新的空目录。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  scripts/evaluate.py --adapter hysparse2 --device cuda --precision bf16 \
+  --checkpoint runs/hysparse2-305m-full/latest.pt \
+  --data-dir "$DATA_DIR/processed/smollm2" \
+  --output-dir "runs/eval-hysparse2-305m-$(date +%Y%m%d-%H%M%S)" \
+  --batch-size 4 --log-every 100
+```
+
+- 只需同一次预处理的 `manifest.json`、`val.bin`、`val.idx` 和 `val.src`。程序校验检查点中的清单摘要、验证文件校验和、文档边界和来源计数。单卡可用 `python scripts/evaluate.py` 取代上面的 `torchrun` 和进程参数。
+- 沿用训练时的定长分块、EOS 和跨文档注意力。每个目标仅计一次，按目标 token 所属文档归入 FineWeb-Edu、FineMath-4+ 或 CodeParrot-Clean。忽略开头无前文的一个 token 和尾部补齐位置。各进程汇总负对数似然之和与有效目标数，按 `PPL = exp(总负对数似然 / 目标数)` 计算。
+- `metrics.jsonl` 记录累计进度。`results.json` 含整体和分领域的目标数、负对数似然总和、平均损失和 PPL，以及各卡目标数、峰值显存、吞吐和版本信息。`training_prefix` 单独报告训练时固定验证片段的结果，用于核对口径，不重复计入整体。没有目标的分组返回 `null` 损失和 PPL。
+- 其他架构可在 [evaluation/adapters](evaluation/adapters/) 注册适配器，提供检查点步数、数据摘要、序列长度、默认批量、训练验证目标数及未移位的 logits，复用同一套[评测逻辑](evaluation/perplexity.py)。
+
 ## 开发检查
 
 ```bash
 uv run --locked --extra cpu pytest -q
-uv run --locked --extra cpu ruff check HySparse2 scripts tests
-uv run --locked --extra cpu ruff format --check HySparse2 scripts tests
+uv run --locked --extra cpu ruff check HySparse2 evaluation scripts tests
+uv run --locked --extra cpu ruff format --check HySparse2 evaluation scripts tests
 ```
