@@ -16,3 +16,4 @@
 | [微批量测试](hysparse2-micro-batch.md) | 每卡 1 至 6 条序列的吞吐与显存对比 |
 | [1,000 步稳定性测试](hysparse2-stability.md) | [训练曲线](hysparse2-stability.png) |
 | [305M 全量预训练](hysparse2-full-training.md) | [训练曲线](hysparse2-full-training.png) · [吞吐与显存](hysparse2-full-performance.png) · [分段指标 CSV](hysparse2-full-metrics.csv) |
+| [305M 完整验证集与分领域 PPL](evaluation/perplexity.md) | [原始结果 JSON](evaluation/perplexity.json) · [8 卡复现命令](../../README.md#评测完整验证集和分领域-ppl) |

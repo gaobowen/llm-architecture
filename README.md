@@ -172,6 +172,8 @@ uv run --locked --offline --extra cu126 torchrun \
 
 ## 评测完整验证集和分领域 PPL
 
+HySparse2 305M 最终检查点在 156,064,037 个验证目标上的 PPL 为 **9.1314**。详见[分领域评测报告](docs/HySparse2/evaluation/perplexity.md)和[原始结果 JSON](docs/HySparse2/evaluation/perplexity.json)。
+
 [评测入口](scripts/evaluate.py) 从原生检查点读取模型配置和序列长度，无需加载优化器到 GPU。以下命令评测 HySparse2 305M 的最终检查点。将 `--checkpoint` 指向实际训练输出中的 `latest.pt`，每次评测使用新的空目录。
 
 ```bash
