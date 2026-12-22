@@ -200,12 +200,13 @@ export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFE
 uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
   scripts/evaluate_mqar.py --adapter hysparse2 --device cuda --precision bf16 \
   --checkpoint runs/hysparse2-305m-full/latest.pt \
-  --lengths 2048 4096 8192 16384 --pairs 64 --sequences 512 --seed 42 \
+  --forward-mode full --lengths 2048 4096 8192 16384 --pairs 64 --sequences 512 --seed 42 \
   --batch-size 2 --output-dir "runs/mqar-hysparse2-305m-$(date +%Y%m%d-%H%M%S)"
 ```
 
 - 每条序列开头放置互不重复的单 token 键值对，末尾以随机顺序查询每个键一次。间隔和查询之间用排除全部键值的随机 token 填充。每个长度复用同一批键值、查询排列和样本编号。所有证据均在窗口外，每个查询的可选位置数严格大于 K。
-- 评测使用模型原生预填充缓存，直接读取两个锚点传给稀疏层的窗口外索引。在重复键位置读取预测，统计原始键、原始值及同一锚点同时选中两者的比例。每个锚点只计一次。对照为同序列其余值的入选率和按每个查询实际候选数计算的均匀随机命中率。
+- 默认整段前向，仅在查询位置投影词表。可用 `--forward-mode cached` 先预填充 KV 缓存再计算末尾的查询区间。BF16 下两种计算路径的结果可能略有差异，跨模型比较时固定前向方式。
+- 直接读取两个锚点传给稀疏层的窗口外索引。在重复键位置读取预测，统计原始键、原始值及同一锚点同时选中两者的比例。每个锚点只计一次。对照为同序列其余值的入选率和按每个查询实际候选数计算的均匀随机命中率。
 - `results.json` 记录逐长度、逐锚点结果。主要指标 `mean_value_rate` 对锚点和查询等权平均，`any_value_rate` 表示至少一个锚点命中。另报全词表和仅限本序列候选值的 Top-1 正确率。`metrics.jsonl` 记录进度，`sequences-<长度>.jsonl` 保存逐样本计数，支持配对比较。
 
 ## 开发检查

@@ -89,11 +89,12 @@ def test_exact_positions_controls_and_task_accuracy():
             task.score(tokens, pos, logits, corrupt)
 
 
-def test_probe_matches_full_forward_and_sparse_layer_inputs(checkpoint):
+@pytest.mark.parametrize("cached", [False, True])
+def test_probe_matches_full_forward_and_sparse_layer_inputs(checkpoint, cached):
     adapter = HySparse2Adapter(checkpoint, torch.device("cpu"))
     task = MQAR(64, 4, 42, 512, 8, 16)
     tokens, _ = task.batch([1, 8], "cpu")
-    actual, ids = adapter.mqar(tokens, task.suffix)
+    actual, ids = adapter.mqar(tokens, task.suffix, cached=cached)
     seen = []
     for block in adapter.model.model.cross_decoder:
         assert not block.anchor._forward_hooks
@@ -145,6 +146,7 @@ def test_distributed_matches_single_with_uneven_shards(tmp_path, checkpoint):
     )
     result = json.loads((distributed / "results.json").read_text())
     assert result["config"]["checkpoint_step"] == 123
+    assert result["config"]["forward_mode"] == "full"
     assert result["config"]["world_size"] == 2
     for length, r in zip([64, 96], result["results"], strict=True):
         filename = f"sequences-{length}.jsonl"

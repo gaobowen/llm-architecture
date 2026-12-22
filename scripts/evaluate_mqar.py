@@ -29,6 +29,12 @@ def parse_args(argv):
     parser.add_argument("--sequences", type=int, default=512, help="Global examples per length")
     parser.add_argument("--batch-size", type=int, default=2, help="Sequences per rank")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--forward-mode",
+        choices=("full", "cached"),
+        default="full",
+        help="Run all layers on the full input or prefill a KV cache before the query suffix",
+    )
     args = parser.parse_args(argv)
     if args.sequences < 1 or args.batch_size < 1 or len(set(args.lengths)) != len(args.lengths):
         parser.error("Require positive sequence and batch counts and distinct lengths")
@@ -47,7 +53,9 @@ def evaluate_length(task, adapter, args, device, rank, world_size):
     for indices in batched(range(rank, args.sequences, world_size), args.batch_size):
         tokens, positions = task.batch(indices, device)
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=args.precision == "bf16"):
-            logits, selected = adapter.mqar(tokens, task.suffix)
+            logits, selected = adapter.mqar(
+                tokens, task.suffix, cached=args.forward_mode == "cached"
+            )
         counts = task.score(tokens, positions, logits, selected)
         rows.extend({"id": i, **row} for i, row in zip(indices, counts, strict=True))
         del logits, selected
@@ -98,6 +106,7 @@ def evaluate(args, device, rank, world_size):
             "training_length": adapter.seq_len,
             "device": device.type,
             "precision": args.precision,
+            "forward_mode": args.forward_mode,
             "torch_version": str(torch.__version__),
             "numpy_version": np.__version__,
             "world_size": world_size,

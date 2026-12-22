@@ -32,20 +32,27 @@ class HySparse2Adapter:
         return self.model(inputs).logits
 
     @torch.inference_mode()
-    def mqar(self, inputs: torch.Tensor, suffix: int) -> tuple[torch.Tensor, torch.Tensor]:
+    def mqar(
+        self, inputs: torch.Tensor, suffix: int, *, cached: bool = False
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Return next-token logits and the exact distant indices passed to sparse layers."""
-        cache = self.model.prefill(inputs[:, :-suffix])
         selected = []
         window = self.model.config.window_size
+        cache = None
+        if cached:
+            cache = self.model.prefill(inputs[:, :-suffix])
+            inputs = inputs[:, -suffix:]
 
         def observe(module, args, output):
-            selected.append(output[1][:, ::2, window:])
+            # Release the full index tensor once the block finishes.
+            selected.append(output[1][:, -suffix::2, window:].clone())
 
         blocks = self.model.model.cross_decoder
         with ExitStack() as hooks:
             for block in blocks:
                 hooks.enter_context(block.anchor.register_forward_hook(observe))
-            logits = self.model(inputs[:, -suffix:], cache=cache).logits
+            hidden, _ = self.model.model(inputs, cache=cache)
         if len(selected) != len(blocks):
             raise RuntimeError("Expected one selection per anchor")
-        return logits[:, ::2], torch.stack(selected)
+        # The vocabulary projection is position-wise. Skip non-query logits at long lengths.
+        return self.model.lm_head(hidden[:, -suffix::2]), torch.stack(selected)
