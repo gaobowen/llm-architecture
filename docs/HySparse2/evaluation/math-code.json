@@ -1,0 +1,825 @@
+{
+  "config": {
+    "git": {
+      "commit": "237f53e2563f4ac126c20e01f84d7dab67ac9472",
+      "dirty": false
+    },
+    "adapter": "hysparse2",
+    "checkpoint_step": 67857,
+    "checkpoint_sha256": "726638be481cb868fc24ee418c31f75648b2efbaeb6427e7b279c208eb0e7968",
+    "training_length": 2048,
+    "tokenizer_sha256": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c",
+    "tasks": [
+      "humaneval",
+      "mbpp",
+      "gsm8k"
+    ],
+    "data_sha256": {
+      "HumanEvalPlus.jsonl.gz": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101",
+      "MbppPlus.jsonl.gz": "af43697e8791c4c149bdfd6b489d8b5412507551ac20e28a439f650b8225db63",
+      "gsm8k-test.jsonl": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "gsm8k-train.jsonl": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465"
+    },
+    "protocol": "base",
+    "decoding": "greedy",
+    "eos": 0,
+    "max_new_tokens": 512,
+    "stop_strings": {
+      "humaneval": [
+        "<|endoftext|>",
+        "<|endofmask|>",
+        "</s>",
+        "\nif __name__",
+        "\ndef main(",
+        "\nprint(",
+        "\ndef ",
+        "\nclass ",
+        "\nimport ",
+        "\nfrom ",
+        "\nassert "
+      ],
+      "mbpp": [
+        "<|endoftext|>",
+        "<|endofmask|>",
+        "</s>",
+        "\nif __name__",
+        "\ndef main(",
+        "\nprint(",
+        "\n\"\"\"",
+        "\nassert"
+      ],
+      "gsm8k": [
+        "\nQuestion:",
+        "\nQ:"
+      ]
+    },
+    "gsm8k_train_indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "device": "cuda",
+    "world_size": 8,
+    "precision": "bf16",
+    "torch_version": "2.12.1+cu126",
+    "batch_size": 16,
+    "max_gap": 64
+  },
+  "results": [
+    {
+      "task": "humaneval",
+      "examples": 164,
+      "batches": 12,
+      "input_lengths": {
+        "min": 38,
+        "median": 121.0,
+        "max": 394
+      },
+      "input_tokens": 22655,
+      "generated_tokens": 79872,
+      "finish_reasons": {
+        "eos": 8,
+        "length": 156
+      },
+      "trimmed": 156,
+      "empty": 164,
+      "predictions_sha256": "28a59cf1544941462b8f9a81e970fc307c950dd0a1403943f420b503a1dccf9d",
+      "ranks": [
+        {
+          "seconds": 22.189915194991045,
+          "examples": 30,
+          "reused": 0,
+          "peak_bytes": 1515375616
+        },
+        {
+          "seconds": 20.995758234988898,
+          "examples": 32,
+          "reused": 0,
+          "peak_bytes": 1488971776
+        },
+        {
+          "seconds": 21.562065617996268,
+          "examples": 32,
+          "reused": 0,
+          "peak_bytes": 1421064704
+        },
+        {
+          "seconds": 20.041092063998803,
+          "examples": 6,
+          "reused": 0,
+          "peak_bytes": 1369213952
+        },
+        {
+          "seconds": 9.887421239982359,
+          "examples": 16,
+          "reused": 0,
+          "peak_bytes": 1480451072
+        },
+        {
+          "seconds": 9.905220838962123,
+          "examples": 16,
+          "reused": 0,
+          "peak_bytes": 1385809408
+        },
+        {
+          "seconds": 9.980958409025334,
+          "examples": 16,
+          "reused": 0,
+          "peak_bytes": 1472684544
+        },
+        {
+          "seconds": 10.016020130948164,
+          "examples": 16,
+          "reused": 0,
+          "peak_bytes": 1446736384
+        }
+      ],
+      "elapsed_seconds": 22.189915194991045
+    },
+    {
+      "task": "mbpp",
+      "examples": 378,
+      "batches": 24,
+      "input_lengths": {
+        "min": 27,
+        "median": 48.0,
+        "max": 179
+      },
+      "input_tokens": 21164,
+      "generated_tokens": 191883,
+      "finish_reasons": {
+        "length": 374,
+        "eos": 4
+      },
+      "trimmed": 12,
+      "empty": 1,
+      "predictions_sha256": "2cae9061a4fbe9d532e38dad265fc60b7af6866220ec63f4c826da1128ced2b2",
+      "ranks": [
+        {
+          "seconds": 31.32561669300776,
+          "examples": 42,
+          "reused": 0,
+          "peak_bytes": 1384672768
+        },
+        {
+          "seconds": 29.41546886903234,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 1387959296
+        },
+        {
+          "seconds": 30.458566805929877,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 1385469440
+        },
+        {
+          "seconds": 29.391975563950837,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 1386540032
+        },
+        {
+          "seconds": 27.318462476017885,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 1386909696
+        },
+        {
+          "seconds": 27.58092451095581,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 1385394688
+        },
+        {
+          "seconds": 27.574448664090596,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 1382594560
+        },
+        {
+          "seconds": 27.89610516303219,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 1383635968
+        }
+      ],
+      "elapsed_seconds": 31.32561669300776
+    },
+    {
+      "task": "gsm8k",
+      "examples": 1319,
+      "batches": 83,
+      "input_lengths": {
+        "min": 1112,
+        "median": 1147,
+        "max": 1277
+      },
+      "input_tokens": 1517755,
+      "generated_tokens": 675328,
+      "finish_reasons": {
+        "length": 1319
+      },
+      "trimmed": 1136,
+      "empty": 0,
+      "predictions_sha256": "5c5ad79a1eafbbc1e20aafe18147a1b68c66a8729c23cb080297945fc14bdf2a",
+      "ranks": [
+        {
+          "seconds": 122.25568326399662,
+          "examples": 167,
+          "reused": 0,
+          "peak_bytes": 2936234496
+        },
+        {
+          "seconds": 115.89961845392827,
+          "examples": 176,
+          "reused": 0,
+          "peak_bytes": 2971565568
+        },
+        {
+          "seconds": 121.29243042797316,
+          "examples": 176,
+          "reused": 0,
+          "peak_bytes": 2961333760
+        },
+        {
+          "seconds": 105.84249425202142,
+          "examples": 160,
+          "reused": 0,
+          "peak_bytes": 2946290176
+        },
+        {
+          "seconds": 98.77985163999256,
+          "examples": 160,
+          "reused": 0,
+          "peak_bytes": 2958327808
+        },
+        {
+          "seconds": 99.89406565797981,
+          "examples": 160,
+          "reused": 0,
+          "peak_bytes": 2927144448
+        },
+        {
+          "seconds": 100.73867937992327,
+          "examples": 160,
+          "reused": 0,
+          "peak_bytes": 2933524480
+        },
+        {
+          "seconds": 101.10932762699667,
+          "examples": 160,
+          "reused": 0,
+          "peak_bytes": 2909948928
+        }
+      ],
+      "elapsed_seconds": 122.25568326399662,
+      "correct": 26,
+      "exact_match_pct": 1.9711902956785443,
+      "extracted": 1136,
+      "extraction_pct": 86.12585291887794,
+      "last_number_correct": 30,
+      "last_number_pct": 2.274450341167551
+    }
+  ],
+  "evalplus": [
+    {
+      "task": "humaneval",
+      "humaneval_indent": false,
+      "reference_control": false,
+      "version": "0.4.0.dev2",
+      "python": "3.11.10",
+      "examples": 164,
+      "base": {
+        "pass": 0,
+        "syntax_error": 0,
+        "timeout": 0,
+        "test_failure": 164,
+        "pass_at_1_pct": 0.0
+      },
+      "plus": {
+        "pass": 0,
+        "syntax_error": 0,
+        "timeout": 0,
+        "test_failure": 164,
+        "pass_at_1_pct": 0.0
+      },
+      "raw_syntax_errors": 0,
+      "missing_entry_point": 23,
+      "empty_solutions": 0,
+      "dataset_sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101",
+      "image": "ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740",
+      "evaluator_upstream": "26d6d00bb1fd0fa37f39c99d5290da67891d1c5e",
+      "evaluator_sha256": "3c833c39b842e33f251c83db4347e0a95191909f23b390c12d73ab29a28a4daf",
+      "worker_memory_bytes": 8589934592,
+      "predictions_sha256": "28a59cf1544941462b8f9a81e970fc307c950dd0a1403943f420b503a1dccf9d",
+      "details_sha256": "35217f289515ca61adce53adaa5ade518a0721f44fceb6e73e397d94c622980e",
+      "elapsed_seconds": 33.66129847499542
+    },
+    {
+      "task": "mbpp",
+      "humaneval_indent": false,
+      "reference_control": false,
+      "version": "0.4.0.dev2",
+      "python": "3.11.10",
+      "examples": 378,
+      "base": {
+        "pass": 3,
+        "syntax_error": 2,
+        "timeout": 0,
+        "test_failure": 373,
+        "pass_at_1_pct": 0.7936507936507936
+      },
+      "plus": {
+        "pass": 1,
+        "syntax_error": 2,
+        "timeout": 0,
+        "test_failure": 375,
+        "pass_at_1_pct": 0.26455026455026454
+      },
+      "raw_syntax_errors": 238,
+      "missing_entry_point": 271,
+      "empty_solutions": 0,
+      "dataset_sha256": "af43697e8791c4c149bdfd6b489d8b5412507551ac20e28a439f650b8225db63",
+      "image": "ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740",
+      "evaluator_upstream": "26d6d00bb1fd0fa37f39c99d5290da67891d1c5e",
+      "evaluator_sha256": "3c833c39b842e33f251c83db4347e0a95191909f23b390c12d73ab29a28a4daf",
+      "worker_memory_bytes": 8589934592,
+      "predictions_sha256": "2cae9061a4fbe9d532e38dad265fc60b7af6866220ec63f4c826da1128ced2b2",
+      "details_sha256": "55b099c7153e1bd374ab6238819a0b20a3588da837e2dfac115dd1b9beb5b8dd",
+      "elapsed_seconds": 86.5929063790245
+    }
+  ],
+  "reference_controls": [
+    {
+      "task": "humaneval",
+      "humaneval_indent": false,
+      "reference_control": true,
+      "version": "0.4.0.dev2",
+      "python": "3.11.10",
+      "examples": 164,
+      "base": {
+        "pass": 164,
+        "syntax_error": 0,
+        "timeout": 0,
+        "test_failure": 0,
+        "pass_at_1_pct": 100.0
+      },
+      "plus": {
+        "pass": 164,
+        "syntax_error": 0,
+        "timeout": 0,
+        "test_failure": 0,
+        "pass_at_1_pct": 100.0
+      },
+      "raw_syntax_errors": 0,
+      "missing_entry_point": 0,
+      "empty_solutions": 0,
+      "dataset_sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101",
+      "image": "ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740",
+      "evaluator_upstream": "26d6d00bb1fd0fa37f39c99d5290da67891d1c5e",
+      "evaluator_sha256": "3c833c39b842e33f251c83db4347e0a95191909f23b390c12d73ab29a28a4daf",
+      "worker_memory_bytes": 8589934592,
+      "predictions_sha256": null,
+      "details_sha256": "c4de2bb60779a6bbedf46eb3c79a92aefcc1c8891c8dcdb258412119595b694b",
+      "elapsed_seconds": 33.61352880299091
+    },
+    {
+      "task": "mbpp",
+      "humaneval_indent": false,
+      "reference_control": true,
+      "version": "0.4.0.dev2",
+      "python": "3.11.10",
+      "examples": 378,
+      "base": {
+        "pass": 378,
+        "syntax_error": 0,
+        "timeout": 0,
+        "test_failure": 0,
+        "pass_at_1_pct": 100.0
+      },
+      "plus": {
+        "pass": 378,
+        "syntax_error": 0,
+        "timeout": 0,
+        "test_failure": 0,
+        "pass_at_1_pct": 100.0
+      },
+      "raw_syntax_errors": 0,
+      "missing_entry_point": 0,
+      "empty_solutions": 0,
+      "dataset_sha256": "af43697e8791c4c149bdfd6b489d8b5412507551ac20e28a439f650b8225db63",
+      "image": "ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740",
+      "evaluator_upstream": "26d6d00bb1fd0fa37f39c99d5290da67891d1c5e",
+      "evaluator_sha256": "3c833c39b842e33f251c83db4347e0a95191909f23b390c12d73ab29a28a4daf",
+      "worker_memory_bytes": 8589934592,
+      "predictions_sha256": null,
+      "details_sha256": "93f87ac3e63a010c80dbb806aa809c5f42d11dcbb6d70c8dd349a55738af8350",
+      "elapsed_seconds": 78.60630593204405
+    }
+  ],
+  "timing": {
+    "generation": {
+      "start_utc": "2026-12-22T04:41:04+00:00",
+      "end_utc": "2026-12-22T04:44:14+00:00",
+      "seconds": 190.0
+    },
+    "scoring": {
+      "start_utc": "2026-12-22T04:45:58+00:00",
+      "end_utc": "2026-12-22T04:47:59+00:00",
+      "seconds": 121.0
+    },
+    "reference_controls": {
+      "start_utc": "2026-12-22T04:45:58+00:00",
+      "end_utc": "2026-12-22T04:47:51+00:00",
+      "seconds": 113.0
+    }
+  },
+  "gpu_peak_mib_1s": [
+    4113,
+    4005,
+    3871,
+    3897,
+    3971,
+    11795,
+    3969,
+    10677
+  ],
+  "gsm8k_diagnostics": {
+    "marked": 1136,
+    "correct": 26,
+    "last": 30,
+    "both": 26,
+    "last_only_unmarked": 3,
+    "other_marker": 0,
+    "no_number": 0,
+    "punctuation_only": 0,
+    "most_frequent": [
+      {
+        "answer": "10",
+        "predicted": 148,
+        "references": 35
+      },
+      {
+        "answer": "16",
+        "predicted": 94,
+        "references": 25
+      },
+      {
+        "answer": "12",
+        "predicted": 84,
+        "references": 29
+      }
+    ]
+  },
+  "scoring_git_commit": "7f4c943e7c03946afe9ff802b2b1f5d84361584a",
+  "original_scoring": {
+    "evalplus": [
+      {
+        "task": "humaneval",
+        "reference_control": false,
+        "version": "0.4.0.dev2",
+        "python": "3.11.10",
+        "examples": 164,
+        "base": {
+          "pass": 0,
+          "syntax_error": 0,
+          "timeout": 0,
+          "test_failure": 164,
+          "pass_at_1_pct": 0.0
+        },
+        "plus": {
+          "pass": 0,
+          "syntax_error": 0,
+          "timeout": 0,
+          "test_failure": 164,
+          "pass_at_1_pct": 0.0
+        },
+        "raw_syntax_errors": 0,
+        "missing_entry_point": 23,
+        "empty_solutions": 0,
+        "dataset_sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101",
+        "image": "ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740",
+        "predictions_sha256": "28a59cf1544941462b8f9a81e970fc307c950dd0a1403943f420b503a1dccf9d",
+        "details_sha256": "35217f289515ca61adce53adaa5ade518a0721f44fceb6e73e397d94c622980e",
+        "elapsed_seconds": 33.762696785037406
+      },
+      {
+        "task": "mbpp",
+        "reference_control": false,
+        "version": "0.4.0.dev2",
+        "python": "3.11.10",
+        "examples": 378,
+        "base": {
+          "pass": 3,
+          "syntax_error": 2,
+          "timeout": 0,
+          "test_failure": 373,
+          "pass_at_1_pct": 0.7936507936507936
+        },
+        "plus": {
+          "pass": 1,
+          "syntax_error": 2,
+          "timeout": 0,
+          "test_failure": 375,
+          "pass_at_1_pct": 0.26455026455026454
+        },
+        "raw_syntax_errors": 238,
+        "missing_entry_point": 271,
+        "empty_solutions": 0,
+        "dataset_sha256": "af43697e8791c4c149bdfd6b489d8b5412507551ac20e28a439f650b8225db63",
+        "image": "ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740",
+        "predictions_sha256": "2cae9061a4fbe9d532e38dad265fc60b7af6866220ec63f4c826da1128ced2b2",
+        "details_sha256": "55b099c7153e1bd374ab6238819a0b20a3588da837e2dfac115dd1b9beb5b8dd",
+        "elapsed_seconds": 87.78477744397242
+      }
+    ],
+    "reference_controls": [
+      {
+        "task": "humaneval",
+        "reference_control": true,
+        "version": "0.4.0.dev2",
+        "python": "3.11.10",
+        "examples": 164,
+        "base": {
+          "pass": 163,
+          "syntax_error": 0,
+          "timeout": 0,
+          "test_failure": 1,
+          "pass_at_1_pct": 99.39024390243902
+        },
+        "plus": {
+          "pass": 163,
+          "syntax_error": 0,
+          "timeout": 0,
+          "test_failure": 1,
+          "pass_at_1_pct": 99.39024390243902
+        },
+        "raw_syntax_errors": 0,
+        "missing_entry_point": 0,
+        "empty_solutions": 0,
+        "dataset_sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101",
+        "image": "ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740",
+        "predictions_sha256": null,
+        "details_sha256": "3495b1095d1238eaa5bd2d9514034fa25c0664095607b00c1078e1a69bdbe64b",
+        "elapsed_seconds": 33.523457453004085
+      },
+      {
+        "task": "mbpp",
+        "reference_control": true,
+        "version": "0.4.0.dev2",
+        "python": "3.11.10",
+        "examples": 378,
+        "base": {
+          "pass": 378,
+          "syntax_error": 0,
+          "timeout": 0,
+          "test_failure": 0,
+          "pass_at_1_pct": 100.0
+        },
+        "plus": {
+          "pass": 377,
+          "syntax_error": 0,
+          "timeout": 0,
+          "test_failure": 1,
+          "pass_at_1_pct": 99.73544973544973
+        },
+        "raw_syntax_errors": 0,
+        "missing_entry_point": 0,
+        "empty_solutions": 0,
+        "dataset_sha256": "af43697e8791c4c149bdfd6b489d8b5412507551ac20e28a439f650b8225db63",
+        "image": "ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740",
+        "predictions_sha256": null,
+        "details_sha256": "6015ab43b0f6a3d48edb63e6935f8bb8aa95369fe2608562f7e0191fb1493300",
+        "elapsed_seconds": 78.00679417804349
+      }
+    ],
+    "timing": {
+      "scoring": {
+        "start_utc": "2026-12-22T04:42:09+00:00",
+        "end_utc": "2026-12-22T04:44:11+00:00",
+        "seconds": 122.0
+      },
+      "reference_controls": {
+        "start_utc": "2026-12-22T04:41:25+00:00",
+        "end_utc": "2026-12-22T04:43:18+00:00",
+        "seconds": 113.0
+      }
+    },
+    "humaneval_status_changes": [],
+    "humaneval_control_failures": [
+      "HumanEval/32"
+    ],
+    "mbpp_status_changes": [],
+    "mbpp_control_failures": [
+      "Mbpp/255"
+    ]
+  },
+  "code_diagnostics": {
+    "humaneval": {
+      "nonempty_completions": 0,
+      "base_pass_ids": [],
+      "plus_pass_ids": [],
+      "clean_syntax_ok": 164,
+      "clean_syntax_ok_with_entry_point": 141,
+      "extra_only_pass_ids": [],
+      "initial_top_level_def": 155,
+      "initial_top_level_class": 1,
+      "no_raw_text": 8
+    },
+    "mbpp": {
+      "nonempty_completions": 377,
+      "base_pass_ids": [
+        "Mbpp/20",
+        "Mbpp/93",
+        "Mbpp/809"
+      ],
+      "plus_pass_ids": [
+        "Mbpp/93"
+      ],
+      "clean_syntax_ok": 376,
+      "clean_syntax_ok_with_entry_point": 107,
+      "extra_only_pass_ids": [
+        "Mbpp/734"
+      ]
+    },
+    "humaneval_indent": {
+      "nonempty_completions": 33,
+      "base_pass_ids": [],
+      "plus_pass_ids": [],
+      "clean_syntax_ok": 164,
+      "clean_syntax_ok_with_entry_point": 141,
+      "extra_only_pass_ids": [],
+      "initial_top_level_def": 90,
+      "initial_top_level_class": 0,
+      "no_raw_text": 0
+    }
+  },
+  "indent_diagnostic": {
+    "config": {
+      "git": {
+        "commit": "7f4c943e7c03946afe9ff802b2b1f5d84361584a",
+        "dirty": false
+      },
+      "adapter": "hysparse2",
+      "checkpoint_step": 67857,
+      "checkpoint_sha256": "726638be481cb868fc24ee418c31f75648b2efbaeb6427e7b279c208eb0e7968",
+      "training_length": 2048,
+      "tokenizer_sha256": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c",
+      "tasks": [
+        "humaneval"
+      ],
+      "data_sha256": {
+        "HumanEvalPlus.jsonl.gz": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101"
+      },
+      "protocol": "base",
+      "humaneval_indent": true,
+      "decoding": "greedy",
+      "eos": 0,
+      "max_new_tokens": 512,
+      "stop_strings": {
+        "humaneval": [
+          "<|endoftext|>",
+          "<|endofmask|>",
+          "</s>",
+          "\nif __name__",
+          "\ndef main(",
+          "\nprint(",
+          "\ndef ",
+          "\nclass ",
+          "\nimport ",
+          "\nfrom ",
+          "\nassert "
+        ]
+      },
+      "gsm8k_train_indices": [],
+      "device": "cuda",
+      "world_size": 8,
+      "precision": "bf16",
+      "torch_version": "2.12.1+cu126",
+      "batch_size": 16,
+      "max_gap": 64
+    },
+    "results": [
+      {
+        "task": "humaneval",
+        "examples": 164,
+        "batches": 12,
+        "input_lengths": {
+          "min": 38,
+          "median": 121.0,
+          "max": 394
+        },
+        "input_tokens": 22655,
+        "generated_tokens": 83968,
+        "finish_reasons": {
+          "length": 164
+        },
+        "trimmed": 144,
+        "empty": 131,
+        "predictions_sha256": "300624576f8ee122e2d5afe9d05d5fa4b0d3a8008e40fc500769d9d88cdb241c",
+        "ranks": [
+          {
+            "seconds": 21.602705947007053,
+            "examples": 30,
+            "reused": 0,
+            "peak_bytes": 1515375616
+          },
+          {
+            "seconds": 21.413937498931773,
+            "examples": 32,
+            "reused": 0,
+            "peak_bytes": 1488971776
+          },
+          {
+            "seconds": 20.688093414064497,
+            "examples": 32,
+            "reused": 0,
+            "peak_bytes": 1421064704
+          },
+          {
+            "seconds": 20.021780855953693,
+            "examples": 6,
+            "reused": 0,
+            "peak_bytes": 1369213952
+          },
+          {
+            "seconds": 10.042355633922853,
+            "examples": 16,
+            "reused": 0,
+            "peak_bytes": 1480451072
+          },
+          {
+            "seconds": 10.49711980810389,
+            "examples": 16,
+            "reused": 0,
+            "peak_bytes": 1385981440
+          },
+          {
+            "seconds": 10.24562186608091,
+            "examples": 16,
+            "reused": 0,
+            "peak_bytes": 1472684544
+          },
+          {
+            "seconds": 10.073941470938735,
+            "examples": 16,
+            "reused": 0,
+            "peak_bytes": 1446736384
+          }
+        ],
+        "elapsed_seconds": 21.602705947007053
+      }
+    ],
+    "evalplus": {
+      "task": "humaneval",
+      "humaneval_indent": true,
+      "reference_control": false,
+      "version": "0.4.0.dev2",
+      "python": "3.11.10",
+      "examples": 164,
+      "base": {
+        "pass": 0,
+        "syntax_error": 0,
+        "timeout": 0,
+        "test_failure": 164,
+        "pass_at_1_pct": 0.0
+      },
+      "plus": {
+        "pass": 0,
+        "syntax_error": 0,
+        "timeout": 0,
+        "test_failure": 164,
+        "pass_at_1_pct": 0.0
+      },
+      "raw_syntax_errors": 27,
+      "missing_entry_point": 23,
+      "empty_solutions": 0,
+      "dataset_sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101",
+      "image": "ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740",
+      "evaluator_upstream": "26d6d00bb1fd0fa37f39c99d5290da67891d1c5e",
+      "evaluator_sha256": "3c833c39b842e33f251c83db4347e0a95191909f23b390c12d73ab29a28a4daf",
+      "worker_memory_bytes": 8589934592,
+      "predictions_sha256": "300624576f8ee122e2d5afe9d05d5fa4b0d3a8008e40fc500769d9d88cdb241c",
+      "details_sha256": "cc029423c8521173d7637610aca47074674d13a1225821f60452163dad74c7a0",
+      "elapsed_seconds": 34.43539425195195
+    },
+    "timing": {
+      "generation": {
+        "start_utc": "2026-12-22T04:45:56+00:00",
+        "end_utc": "2026-12-22T04:46:30+00:00",
+        "seconds": 34.0
+      },
+      "scoring": {
+        "start_utc": "2026-12-22T04:46:30+00:00",
+        "end_utc": "2026-12-22T04:47:05+00:00",
+        "seconds": 35.0
+      }
+    }
+  }
+}

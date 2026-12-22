@@ -19,3 +19,4 @@
 | [305M 完整验证集与分领域 PPL](evaluation/perplexity.md) | [原始结果 JSON](evaluation/perplexity.json) · [8 卡复现命令](../../README.md#评测完整验证集和分领域-ppl) |
 | [305M 长距离 MQAR 检索](evaluation/mqar.md) | [命中率与答题曲线](evaluation/mqar.png) · [整段结果](evaluation/mqar.json) · [缓存结果](evaluation/mqar-cached.json) · [8 卡复现命令](../../README.md#mqar-长上下文检索评测) |
 | [305M RULER v1 长上下文评测](evaluation/ruler.md) | [13 项任务热力图](evaluation/ruler.png) · [原始汇总](evaluation/ruler.json) · [数据清单](evaluation/ruler-manifest.json) · [8 卡复现命令](../../README.md#ruler-长上下文评测) |
+| [305M GSM8K 与 EvalPlus 评测](evaluation/math-code.md) | [结果图](evaluation/math-code.png) · [原始汇总与评分校验](evaluation/math-code.json) · [8 卡复现命令](../../README.md#gsm8k-和-evalplus-评测) |

@@ -261,6 +261,8 @@ UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks" \
 
 ## GSM8K 和 EvalPlus 评测
 
+[HySparse2 305M 实测报告](docs/HySparse2/evaluation/math-code.md)记录了数学与代码得分、评分器校验及缩进对照。
+
 先[准备评测数据](#准备评测数据)及固定摘要的 EvalPlus 镜像。用同一份 Base 检查点和分词器生成答案。可用 `--tasks` 选择任务子集。以下命令先生成代码，便于在数学评测期间单独启动 CPU 测试。
 
 ```bash
