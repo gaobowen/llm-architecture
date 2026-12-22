@@ -27,6 +27,12 @@ line-length = 100
 [project.optional-dependencies]
 cpu = ["torch==2.12.1"]
 cu126 = ["torch==2.12.1"]
+benchmarks = [
+    "nltk>=3.9.2,<4",
+    "pyyaml>=6,<7",
+    "scipy>=1.15,<2",
+    "wonderwords==2.2.0",
+]
 
 [tool.uv]
 conflicts = [[{ extra = "cpu" }, { extra = "cu126" }]]

@@ -1,0 +1,42 @@
+{
+  "HumanEvalPlus.jsonl.gz": {
+    "url": "https://github.com/evalplus/humanevalplus_release/releases/download/v0.1.10/HumanEvalPlus.jsonl.gz",
+    "sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101"
+  },
+  "MbppPlus.jsonl.gz": {
+    "url": "https://github.com/evalplus/mbppplus_release/releases/download/v0.2.0/MbppPlus.jsonl.gz",
+    "sha256": "af43697e8791c4c149bdfd6b489d8b5412507551ac20e28a439f650b8225db63"
+  },
+  "english_words.json": {
+    "url": "https://media.githubusercontent.com/media/NVIDIA/RULER/db43f92ff634bbce1c33d1fb15858aec4bba509a/scripts/data/synthetic/json/english_words.json",
+    "sha256": "affcd6d45fdf3cc843d585c99c97ad615094e760e6c4756b654bab6c73bc2eca"
+  },
+  "essays.zip": {
+    "url": "https://codeload.github.com/gkamradt/LLMTest_NeedleInAHaystack/zip/021385d68d3202e37893e9d3cd29011c569abe30",
+    "sha256": "5d0676c0152ab611707e89c8e6b41c99af6905189e52ef894e0b56109620d147"
+  },
+  "gsm8k-test.jsonl": {
+    "url": "https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl",
+    "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "gsm8k-train.jsonl": {
+    "url": "https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/train.jsonl",
+    "sha256": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465"
+  },
+  "hotpotqa.json": {
+    "url": "https://huggingface.co/datasets/namlh2004/hotpotqa/resolve/7e54db4656209750ff487f6fdf8e39a66dba136b/hotpot_dev_distractor_v1.json",
+    "sha256": "e3da074df24e8369009918aa5cdbdd254dadcde4c63f7569d36afd6f2268caa8"
+  },
+  "punkt_tab.zip": {
+    "url": "https://raw.githubusercontent.com/nltk/nltk_data/550b6625bcef1f2abff2ff770a5a0d272c9c6b2a/packages/tokenizers/punkt_tab.zip",
+    "sha256": "e57f64187974277726a3417ca6f181ec5403676c717672eef6a748a7b20e0106"
+  },
+  "ruler.zip": {
+    "url": "https://codeload.github.com/NVIDIA/RULER/zip/db43f92ff634bbce1c33d1fb15858aec4bba509a",
+    "sha256": "8423b2afaab612306924d079b3c365853cd0f9eeeed444b901ae25cee1ddea03"
+  },
+  "squad.json": {
+    "url": "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v2.0.json",
+    "sha256": "80a5225e94905956a6446d296ca1093975c4d3b3260f1d6c8f68bc2ab77182d8"
+  }
+}
