@@ -259,6 +259,34 @@ UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks" \
   --data-dir "$BENCH/ruler" --run-dir runs/ruler-hysparse2-305m
 ```
 
+## GSM8K 和 EvalPlus 评测
+
+先[准备评测数据](#准备评测数据)及固定摘要的 EvalPlus 镜像。用同一份 Base 检查点和分词器生成答案。可用 `--tasks` 选择任务子集。以下命令先生成代码，便于在数学评测期间单独启动 CPU 测试。
+
+```bash
+export BENCH="$DATA_DIR/benchmarks/hysparse2-v1"
+export OUT="runs/hysparse2-305m-gsm8k-evalplus"
+export OMP_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
+UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" \
+  uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  scripts/evaluate_generation.py --adapter hysparse2 --device cuda --precision bf16 \
+  --checkpoint runs/hysparse2-305m-full/latest.pt --data-dir "$BENCH" \
+  --tasks humaneval mbpp gsm8k --batch-size 16 --max-gap 64 --output-dir "$OUT"
+```
+
+[生成脚本](scripts/evaluate_generation.py)每题贪心续写一次，遇 EOS 或生成 512 个 token 停止。检查输入和生成预算之和不超过训练长度。保存原始续写后，按解码文本中的首个停止字符串截取本题答案。各任务的 `predictions.jsonl` 按原始题序排列。总表 `results.json` 记录生成统计和数学分数。中断后可对相同的提交、参数、数据和输出目录追加 `--resume`，脚本逐批校验并复用已保存的预测。
+
+- [GSM8K](evaluation/gsm8k.py) 使用训练集前 8 题作为推理示例，移除计算器标注。遇到下一题标记时截断，按 [OpenAI 评分规则](https://github.com/openai/grade-school-math/blob/master/grade_school_math/dataset.py)匹配首个 `#### ` 标记后的数字，去掉千位逗号再做字符串精确比较。另报提取成功率和末尾数字命中率。
+- [代码补全](evaluation/evalplus.py)使用 HumanEval+ 和 MBPP+ 自带的提示，按固定镜像内的直接补全规则截断。单独运行下方[评分脚本](scripts/score_evalplus.py)调用官方清洗函数和基础、增强测试。每题一份提交，增强版 Pass@1 要求同时通过基础和额外测试。
+
+```bash
+UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks" \
+  uv run --locked --offline --no-dev --extra benchmarks python scripts/score_evalplus.py \
+  --data-dir "$BENCH" --run-dir "$OUT" --tasks humaneval mbpp
+```
+
+评分按任务启动断网的非特权用户容器，根文件系统只读，通过标准输入传递单个测试集及预测，不挂载宿主目录。每个容器限制 10 个 CPU、12 GiB 内存、256 个进程及 20 分钟总时间。保留 EvalPlus 默认的逐题超时。运行后查看各任务目录的 `evalplus.json`、`evalplus.jsonl` 和 `evalplus.log`。对同一命令追加 `--reference-control` 可在新容器中单独测试数据集的参考实现，结果以 `control` 命名，与模型分数分开。已完成的评分文件不会被覆盖。
+
 ## 开发检查
 
 ```bash

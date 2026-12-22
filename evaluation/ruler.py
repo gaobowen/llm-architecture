@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from statistics import mean
 
+from evaluation.batching import batches  # noqa: F401 - keep the original RULER API
 from scripts.prepare_data import TOKENIZER_SHA256, sha256
 
 BUDGETS = {
@@ -83,22 +84,6 @@ def load_examples(directory, manifest, length):
                 )
             )
     return rows
-
-
-def batches(rows, batch_size, max_gap):
-    """Sort once globally, then shard whole batches. A short tail is never duplicated."""
-    batch = []
-    for row in sorted(rows, key=lambda r: (r.budget, r.inputs)):
-        if batch and (
-            len(batch) == batch_size
-            or row.budget != batch[0].budget
-            or row.inputs - batch[0].inputs > max_gap
-        ):
-            yield batch
-            batch = []
-        batch.append(row)
-    if batch:
-        yield batch
 
 
 def match(task, prediction, references):

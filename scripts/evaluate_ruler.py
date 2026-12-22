@@ -3,7 +3,6 @@
 import argparse
 import json
 import sys
-import time
 from pathlib import Path
 
 import torch
@@ -14,6 +13,7 @@ if not __package__:
 
 from evaluation import ruler
 from evaluation.adapters import ADAPTERS
+from evaluation.batching import atomic_json, atomic_text, run_batches
 from evaluation.generation import generate
 from evaluation.runtime import add_runtime_args, prepare_output, run_distributed
 from scripts.prepare_data import EOS, load_tokenizer, sha256
@@ -34,16 +34,6 @@ def parse_args(argv):
     if args.batch_size <= 0 or args.max_gap < 0:
         parser.error("Require positive batch size and nonnegative max-gap")
     return args
-
-
-def atomic_text(path, text):
-    temp = path.with_suffix(".tmp")
-    temp.write_text(text, encoding="utf-8")
-    temp.replace(path)
-
-
-def atomic_json(path, obj):
-    atomic_text(path, json.dumps(obj, indent=2, allow_nan=False) + "\n")
 
 
 def predict(adapter, tokenizer, batch, device, bf16):
@@ -74,52 +64,19 @@ def score_length(args, adapter, tokenizer, manifest, length, device, rank, world
     examples = ruler.load_examples(args.data_dir, manifest, length)
     groups = list(ruler.batches(examples, args.batch_size, args.max_gap))
 
-    # Interleave the expensive batches across ranks, retaining stable file IDs on restart.
-    def steps(batch):
-        return batch[0].budget + batch[-1].inputs - batch[0].inputs
-
-    jobs = sorted(enumerate(groups), key=lambda item: steps(item[1]), reverse=True)[rank::world]
-    if device.type == "cuda":
-        torch.cuda.synchronize(device)
-        torch.cuda.reset_peak_memory_stats(device)
-    if world > 1:
-        dist.barrier()
-    start = time.perf_counter()
-    processed = reused = 0
-    for i, (number, batch) in enumerate(jobs, 1):
-        part = directory / f"part-{number:05d}.jsonl"
-        if args.resume and part.exists():
-            ruler.read_part(part, batch)
-            reused += len(batch)
-        else:
-            rows = predict(adapter, tokenizer, batch, device, args.precision == "bf16")
-            atomic_text(part, "".join(json.dumps(r, allow_nan=False) + "\n" for r in rows))
-        processed += len(batch)
-        atomic_json(
-            directory / f"rank-{rank}.json",
-            {
-                "done": i,
-                "batches": len(jobs),
-                "examples": processed,
-                "reused": reused,
-                "elapsed_seconds": time.perf_counter() - start,
-            },
-        )
-    local = {
-        "seconds": time.perf_counter() - start,
-        "examples": processed,
-        "reused": reused,
-        "peak_bytes": torch.cuda.max_memory_allocated(device) if device.type == "cuda" else None,
-    }
-    stats = [local]
-    if world > 1:
-        stats = [None] * world
-        dist.all_gather_object(stats, local)
+    result = run_batches(
+        directory,
+        groups,
+        device,
+        rank,
+        world,
+        args.resume,
+        lambda batch: predict(adapter, tokenizer, batch, device, args.precision == "bf16"),
+        ruler.read_part,
+    )
     if rank != 0:
         return None
-    rows = []
-    for i, batch in enumerate(groups):
-        rows.extend(ruler.read_part(directory / f"part-{i:05d}.jsonl", batch))
+    rows, stats = result
     expected = {(x.task, x.index) for x in examples}
     if (
         len(rows) != len(expected)
