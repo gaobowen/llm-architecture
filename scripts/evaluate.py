@@ -3,7 +3,6 @@
 import argparse
 import json
 import math
-import os
 import sys
 import time
 from pathlib import Path
@@ -17,36 +16,26 @@ if not __package__:
 
 from evaluation.adapters import ADAPTERS
 from evaluation.perplexity import ValidationSet, accumulate, batch_nll, summarize
+from evaluation.runtime import add_runtime_args, prepare_output, run_distributed
 from scripts.prepare_data import SOURCES, sha256
 from scripts.train import git_info, log_event
 
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--adapter", choices=ADAPTERS, default="hysparse2")
-    parser.add_argument("--checkpoint", type=Path, required=True)
+    add_runtime_args(parser)
     parser.add_argument("--data-dir", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--batch-size", type=int, help="Sequences per rank, defaults to training")
     parser.add_argument("--log-every", type=int, default=100, help="Global batches per log entry")
-    parser.add_argument(
-        "--device", choices=("cuda", "cpu"), default="cuda" if torch.cuda.is_available() else "cpu"
-    )
-    parser.add_argument("--precision", choices=("fp32", "bf16"))
     args = parser.parse_args(argv)
     if args.log_every < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error("--log-every and --batch-size must be positive")
-    if args.precision is None:
-        args.precision = "bf16" if args.device == "cuda" else "fp32"
     return args
 
 
 def evaluate(args, device, rank, world_size):
     output = args.output_dir
-    if rank == 0:
-        output.mkdir(parents=True, exist_ok=True)
-        if any(output.iterdir()):
-            raise FileExistsError(f"Use an empty evaluation directory: {output}")
+    prepare_output(output, rank)
 
     adapter = ADAPTERS[args.adapter](args.checkpoint, device)
     data = ValidationSet.open(args.data_dir, adapter.manifest_sha256)
@@ -149,25 +138,7 @@ def evaluate(args, device, rank, world_size):
 
 
 def main(argv=None):
-    args = parse_args(argv)
-    rank = int(os.environ.get("RANK", "0"))
-    world_size = int(os.environ.get("WORLD_SIZE", "1"))
-    device = torch.device(args.device)
-    if args.device == "cuda":
-        device = torch.device("cuda", int(os.environ.get("LOCAL_RANK", "0")))
-        torch.cuda.set_device(device)
-        if args.precision == "bf16" and not torch.cuda.is_bf16_supported():
-            raise ValueError("This GPU does not support BF16. Use --precision fp32.")
-    if world_size > 1:
-        dist.init_process_group(
-            "nccl" if args.device == "cuda" else "gloo",
-            device_id=device if args.device == "cuda" else None,
-        )
-    try:
-        evaluate(args, device, rank, world_size)
-    finally:
-        if dist.is_initialized():
-            dist.destroy_process_group()
+    run_distributed(parse_args(argv), evaluate)
 
 
 if __name__ == "__main__":

@@ -191,6 +191,23 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
 - `metrics.jsonl` 记录累计进度。`results.json` 含整体和分领域的目标数、负对数似然总和、平均损失和 PPL，以及各卡目标数、峰值显存、吞吐和版本信息。`training_prefix` 单独报告训练时固定验证片段的结果，用于核对口径，不重复计入整体。没有目标的分组返回 `null` 损失和 PPL。
 - 其他架构可在 [evaluation/adapters](evaluation/adapters/) 注册适配器，提供检查点步数、数据摘要、序列长度、默认批量、训练验证目标数及未移位的 logits，复用同一套[评测逻辑](evaluation/perplexity.py)。
 
+## MQAR 长上下文检索评测
+
+[评测脚本](scripts/evaluate_mqar.py) 使用 [MQAR](https://arxiv.org/abs/2312.04927) 的长间隔变体，在原生检查点上做零样本评测。样本在线合成，无需预训练数据或额外下载。默认评测训练长度 2,048 及 4,096、8,192、16,384 三档外推长度。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  scripts/evaluate_mqar.py --adapter hysparse2 --device cuda --precision bf16 \
+  --checkpoint runs/hysparse2-305m-full/latest.pt \
+  --lengths 2048 4096 8192 16384 --pairs 64 --sequences 512 --seed 42 \
+  --batch-size 2 --output-dir "runs/mqar-hysparse2-305m-$(date +%Y%m%d-%H%M%S)"
+```
+
+- 每条序列开头放置互不重复的单 token 键值对，末尾以随机顺序查询每个键一次。间隔和查询之间用排除全部键值的随机 token 填充。每个长度复用同一批键值、查询排列和样本编号。所有证据均在窗口外，每个查询的可选位置数严格大于 K。
+- 评测使用模型原生预填充缓存，直接读取两个锚点传给稀疏层的窗口外索引。在重复键位置读取预测，统计原始键、原始值及同一锚点同时选中两者的比例。每个锚点只计一次。对照为同序列其余值的入选率和按每个查询实际候选数计算的均匀随机命中率。
+- `results.json` 记录逐长度、逐锚点结果。主要指标 `mean_value_rate` 对锚点和查询等权平均，`any_value_rate` 表示至少一个锚点命中。另报全词表和仅限本序列候选值的 Top-1 正确率。`metrics.jsonl` 记录进度，`sequences-<长度>.jsonl` 保存逐样本计数，支持配对比较。
+
 ## 开发检查
 
 ```bash

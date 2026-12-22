@@ -1,5 +1,6 @@
 """Read a native training checkpoint without restoring optimizers or RNG state."""
 
+from contextlib import ExitStack
 from pathlib import Path
 
 import torch
@@ -29,3 +30,22 @@ class HySparse2Adapter:
 
     def __call__(self, inputs: torch.Tensor) -> torch.Tensor:
         return self.model(inputs).logits
+
+    @torch.inference_mode()
+    def mqar(self, inputs: torch.Tensor, suffix: int) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return next-token logits and the exact distant indices passed to sparse layers."""
+        cache = self.model.prefill(inputs[:, :-suffix])
+        selected = []
+        window = self.model.config.window_size
+
+        def observe(module, args, output):
+            selected.append(output[1][:, ::2, window:])
+
+        blocks = self.model.model.cross_decoder
+        with ExitStack() as hooks:
+            for block in blocks:
+                hooks.enter_context(block.anchor.register_forward_hook(observe))
+            logits = self.model(inputs[:, -suffix:], cache=cache).logits
+        if len(selected) != len(blocks):
+            raise RuntimeError("Expected one selection per anchor")
+        return logits[:, ::2], torch.stack(selected)
