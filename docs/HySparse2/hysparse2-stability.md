@@ -41,7 +41,7 @@
 ## 实验配置与适用范围
 
 - 提交 `ea993a7e562d9c90a060e844838a0139d61c5c02`，启动时工作区干净。单机 8 × A100-SXM4-40GB，PyTorch 2.12.1+cu126、DDP、BF16，种子 42。默认 23 层稠密模型，4 路 `mhc_identity`，局部窗口 128，窗口外 Top-K 1,024。
-- 从头运行 [README 中的 8 卡训练配置](../README.md#训练-hysparse2)，直接执行 Bash 数组 `"${run[@]}"`，选用空输出目录，省略 `--stop-after` 和 `--resume`。[Muon + AdamW 和 WSD](training.md) 采用默认值，前 20 步线性预热至 0.001，保持到第 800 步，最后 200 步余弦衰减到 0.0001。
+- 从头运行 [README 中的 8 卡训练配置](../../README.md#训练-hysparse2)，直接执行 Bash 数组 `"${run[@]}"`，选用空输出目录，省略 `--stop-after` 和 `--resume`。[Muon + AdamW 和 WSD](training.md) 采用默认值，前 20 步线性预热至 0.001，保持到第 800 步，最后 200 步余弦衰减到 0.0001。
 - 每步 8 × 4 × 3 = 96 条序列，每条 2,048 个目标 token，共训练 196,608,000 个目标 token。预处理清单 SHA-256 为 `a6b649f342e53252dbd65f660106d6a6d07ac6f8840a743b3e7a91aa1cffd1a9`。训练前缀中 FineWeb-Edu、FineMath-4+ 和 CodeParrot-Clean 的实际 token 占比约为 75%、10% 和 15%。
 - 每 100 步在同一段验证集开头评估，每卡 3 个微批，共 196,608 个目标 token。三种来源分别占 63.64%、13.54% 和 22.82%。本次只验证单个种子和这段训练预算下的稳定性，尚未覆盖完整验证集、多种子复现或更长训练。
 - 远程实验目录为 `runs/hysparse2-305m-stability-20261217-175118/`。其中 `train/config.json`、`train/metrics.jsonl` 和 `gpu.csv` 记录配置、逐步指标和整卡采样。保存时原子替换 `train/latest.pt`，仅保留第 1,000 步检查点。

@@ -25,7 +25,7 @@
 | `mhc` | 4 路，动态读写和双随机矩阵混合 | 308,396,410 | 8,055,678 |
 | `standard` | 单路相加，无额外参数 | 303,873,184 | 7,834,008 |
 
-每个注意力子层和 FFN 子层都有独立的[连接模块](../HySparse2/mhc.py)。对于一个 token 的 N 路输入 X（形状为 N × D），先展平并做 RMSNorm，再投影得到动态系数。按 [mHC §4.2 式 7–9](https://arxiv.org/html/2512.24880v1#S4.SS2)，读门为 sigmoid，写门为两倍 sigmoid。子层 F 包括自身的 Pre-RMSNorm，每个 token 只执行一次 F。
+每个注意力子层和 FFN 子层都有独立的[连接模块](../../HySparse2/mhc.py)。对于一个 token 的 N 路输入 X（形状为 N × D），先展平并做 RMSNorm，再投影得到动态系数。按 [mHC §4.2 式 7–9](https://arxiv.org/html/2512.24880v1#S4.SS2)，读门为 sigmoid，写门为两倍 sigmoid。子层 F 包括自身的 Pre-RMSNorm，每个 token 只执行一次 F。
 
 $$
 X' = H_{\mathrm{res}} X + H_{\mathrm{post}}^{\mathsf T} F(H_{\mathrm{pre}} X)
@@ -50,4 +50,4 @@ $$
 - `model.prefill(prefix)` 只构建缓存，执行自解码器和桥接投影，完全跳过跨解码器的注意力与 FFN。若还需要提示词末尾的下一词分布，使用 `model(prefix, use_cache=True, last_token_only=True)`，仅最后一个查询经过跨解码器。
 - 增量解码时传入新增 token 和上次返回的 `cache`。每个滑窗层最多缓存一个窗口，全注意力自解码层和每个跨解码器锚点各保留一份完整 KV。稀疏层不单独缓存历史，新增查询的 Top-K 会重新计算。当前缓存追加采用张量拼接。
 
-运行示例与测试命令见 [README](../README.md)。测试使用小规模全矩阵参考检查分块选点、注意力输出和梯度，按公式核对 mHC 读写与 Sinkhorn 归一化，并验证因果性、两级共享、缓存一致性及优化器更新。
+运行示例与测试命令见 [README](../../README.md)。测试使用小规模全矩阵参考检查分块选点、注意力输出和梯度，按公式核对 mHC 读写与 Sinkhorn 归一化，并验证因果性、两级共享、缓存一致性及优化器更新。

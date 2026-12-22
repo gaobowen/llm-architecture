@@ -2,6 +2,8 @@
 
 对比稠密 HySparse2 与全注意力 Transformer。两个模型使用同一份分词结果、文档顺序和验证集。
 
+各架构的设计与实验记录按目录整理，见 [HySparse2 文档索引](docs/HySparse2/README.md)。
+
 ## 用 uv 准备环境
 
 在仓库根目录运行以下命令。项目使用 Python 3.12，依赖版本由 `uv.lock` 固定。数据处理只需要 CPU。
@@ -13,7 +15,7 @@ uv run --locked python scripts/prepare_data.py --help
 
 ## HySparse2 稠密模型
 
-[模型实现](HySparse2/)提供约 3.05 亿参数的默认配置和约 791 万参数的 `tiny` 配置。两者默认使用 4 路 mHC，按 HySparse2 论文固定残差混合矩阵为单位阵。两者共用 SmolLM2 的 49,152 词表，输入嵌入与输出头共享权重。[架构与实现取舍](docs/hysparse2.md)记录了层布局、mHC、分块选点和缓存语义。
+[模型实现](HySparse2/)提供约 3.05 亿参数的默认配置和约 791 万参数的 `tiny` 配置。两者默认使用 4 路 mHC，按 HySparse2 论文固定残差混合矩阵为单位阵。两者共用 SmolLM2 的 49,152 词表，输入嵌入与输出头共享权重。[架构与实现取舍](docs/HySparse2/hysparse2.md)记录了层布局、mHC、分块选点和缓存语义。
 
 查看结构时仅在 PyTorch 的 `meta` 设备上建立模块，不分配完整权重。数据预处理本身无需安装 PyTorch。
 
@@ -117,7 +119,7 @@ first_doc = tokens[offsets[0]:offsets[1]]
 
 ## 训练 HySparse2
 
-在 8 张 A100 上完成的 [305M 全量预训练实验](docs/hysparse2-full-training.md) 覆盖 13.34B 个目标 token。报告包含训练与验证曲线、各卡显存、吞吐变化和[分段指标 CSV](docs/hysparse2-full-metrics.csv)。
+在 8 张 A100 上完成的 [305M 全量预训练实验](docs/HySparse2/hysparse2-full-training.md) 覆盖 13.34B 个目标 token。报告包含训练与验证曲线、各卡显存、吞吐变化和[分段指标 CSV](docs/HySparse2/hysparse2-full-metrics.csv)。
 
 [训练脚本](scripts/train.py)直接读取上一步生成的 `manifest.json`、`train.bin` 和 `val.bin`。训练命令的 `--data-dir` 指向**成品目录**，环境变量 `DATA_DIR` 仍指向原始数据根目录。每次新实验使用独立的空输出目录。
 
@@ -130,7 +132,7 @@ OMP_NUM_THREADS=2 uv run --locked --extra cpu python scripts/train.py \
   --eval-batches 1 --log-every 1
 ```
 
-在 8 卡训练机上用 Bash 启动 DDP。按[8 卡 A100 微批量实测](docs/hysparse2-micro-batch.md)，以下示例每卡每次读 4 条 2,048 token 的序列，累积 3 次梯度，每次全局更新训练 196,608 个目标 token。先按 1,000 步的完整计划运行 5 步，检查显存、吞吐和验证损失。
+在 8 卡训练机上用 Bash 启动 DDP。按[8 卡 A100 微批量实测](docs/HySparse2/hysparse2-micro-batch.md)，以下示例每卡每次读 4 条 2,048 token 的序列，累积 3 次梯度，每次全局更新训练 196,608 个目标 token。先按 1,000 步的完整计划运行 5 步，检查显存、吞吐和验证损失。
 
 ```bash
 run=(env UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2
@@ -147,7 +149,7 @@ run=(env UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2
 ```
 
 - 完整计划由 `--steps` 或 `--train-tokens` 指定。两者都省略时按顺序训练一遍，丢弃末尾不足一次全局更新的部分。显式 token 预算必须是每步目标数的整数倍。数据不足时脚本会报错。
-- Muon 和 AdamW 共享 WSD 基础学习率，默认峰值 `--lr 0.001`。预热和衰减步数默认为总步数的 2% 和 20%，向下取整。可用 `--warmup-steps`、`--decay-steps` 和 `--min-lr-ratio` 覆盖。详见[参数分组及训练约定](docs/training.md)。
+- Muon 和 AdamW 共享 WSD 基础学习率，默认峰值 `--lr 0.001`。预热和衰减步数默认为总步数的 2% 和 20%，向下取整。可用 `--warmup-steps`、`--decay-steps` 和 `--min-lr-ratio` 覆盖。详见[参数分组及训练约定](docs/HySparse2/training.md)。
 - 输出目录包含 `config.json`、`metrics.jsonl` 和原子替换的 `latest.pt`。每次保存只保留最新检查点。中断后用相同的训练计划和输出目录加 `--resume`，去掉之前的 `--stop-after`。查看所有选项可运行 `uv run --locked --extra cpu python scripts/train.py --help`。
 
 ### 全量预训练

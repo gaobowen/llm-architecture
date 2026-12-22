@@ -1,0 +1,18 @@
+# HySparse2 文档索引
+
+[模型实现](../../HySparse2/) · [训练命令](../../README.md#训练-hysparse2) · [全量预训练报告](hysparse2-full-training.md)
+
+## 架构与训练
+
+- [架构设计与实现取舍](hysparse2.md)涵盖层布局、mHC、共享 KV、分块选点和推理缓存。
+- [预训练约定](training.md)说明 Muon 与 AdamW 的参数分组、WSD 学习率调度、数据读取和断点恢复。
+
+## 实验记录
+
+| 实验 | 配套资料 |
+|---|---|
+| [8 卡 5 步训练检查](hysparse2-8gpu-smoke.md) | 初始吞吐、显存和复现命令 |
+| [训练吞吐分析](hysparse2-performance.md) | 稀疏注意力反向传播瓶颈与优化前后对比 |
+| [微批量测试](hysparse2-micro-batch.md) | 每卡 1 至 6 条序列的吞吐与显存对比 |
+| [1,000 步稳定性测试](hysparse2-stability.md) | [训练曲线](hysparse2-stability.png) |
+| [305M 全量预训练](hysparse2-full-training.md) | [训练曲线](hysparse2-full-training.png) · [吞吐与显存](hysparse2-full-performance.png) · [分段指标 CSV](hysparse2-full-metrics.csv) |
