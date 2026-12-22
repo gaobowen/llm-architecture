@@ -285,7 +285,11 @@ UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks" \
   --data-dir "$BENCH" --run-dir "$OUT" --tasks humaneval mbpp
 ```
 
-评分按任务启动断网的非特权用户容器，根文件系统只读，通过标准输入传递单个测试集及预测，不挂载宿主目录。每个容器限制 10 个 CPU、12 GiB 内存、256 个进程及 20 分钟总时间。保留 EvalPlus 默认的逐题超时。运行后查看各任务目录的 `evalplus.json`、`evalplus.jsonl` 和 `evalplus.log`。对同一命令追加 `--reference-control` 可在新容器中单独测试数据集的参考实现，结果以 `control` 命名，与模型分数分开。已完成的评分文件不会被覆盖。
+评分按任务启动断网的非特权用户容器，根文件系统只读，通过标准输入传递单个测试集及预测，不挂载宿主目录。每个容器限制 10 个 CPU、12 GiB 内存、256 个进程及 20 分钟总时间。保留 EvalPlus 默认的逐题超时。运行后查看各任务目录的 `evalplus.json`、`evalplus.jsonl` 和 `evalplus.log`。对同一命令追加 `--reference-control` 可在新容器中单独测试数据集的参考实现，结果以 `control` 命名，与模型分数分开。已完成的评分文件不会被覆盖。可用 `--output-dir` 指向新目录，对同一份逐题预测重新评分。
+
+镜像自带的评分器漏记了 HumanEval 第 32 题通过的测试用例。评分脚本在容器临时目录中补齐这两行，并校验整个文件的 SHA-256 与 [EvalPlus 上游实现](https://github.com/evalplus/evalplus/blob/26d6d00bb1fd0fa37f39c99d5290da67891d1c5e/evalplus/eval/__init__.py#L185-L189)一致。测试子进程的虚拟内存上限设为 8 GiB，以容纳 MBPP+ 的大规模组合用例。
+
+如需检查函数体起始缩进的影响，可在生成命令中改用 `--tasks humaneval --humaneval-indent` 并指定独立输出目录，评分时相应设置 `--run-dir` 和 `--tasks humaneval`。此对照只在提示末尾增加四个空格，与默认补全结果分开报告。
 
 ## 开发检查
 

@@ -14,10 +14,12 @@ STOPS = {
 }
 
 
-def examples(raw, task):
+def examples(raw, task, *, indent=False):
+    if indent and task != "humaneval":
+        raise ValueError("The indentation diagnostic is only defined for HumanEval")
     with gzip.open(raw / FILES[task], "rt", encoding="utf-8") as f:
         for row in map(json.loads, f):
-            yield row["task_id"], row["prompt"].strip() + "\n", None
+            yield row["task_id"], row["prompt"].strip() + "\n" + ("    " if indent else ""), None
 
 
 def summarize(rows, expected_ids):

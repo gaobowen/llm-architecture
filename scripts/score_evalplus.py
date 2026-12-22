@@ -18,6 +18,10 @@ from evaluation.batching import atomic_json, atomic_text
 from scripts.prepare_benchmarks import SOURCES, fetch
 from scripts.prepare_data import sha256
 
+UPSTREAM = "26d6d00bb1fd0fa37f39c99d5290da67891d1c5e"
+EVALUATOR_SHA256 = "3c833c39b842e33f251c83db4347e0a95191909f23b390c12d73ab29a28a4daf"
+WORKER_MEMORY = 8 * 1024**3
+
 
 def container_worker():
     """Sent as source to the image. The host never calls this function."""
@@ -25,8 +29,10 @@ def container_worker():
     import base64
     import contextlib
     import hashlib
+    import importlib.util
     import json
     import os
+    import shutil
     import sys
     from importlib.metadata import version
     from pathlib import Path
@@ -37,10 +43,30 @@ def container_worker():
     data.write_bytes(base64.b64decode(payload["data"]))
     os.environ[dataset.upper() + "_OVERRIDE_PATH"] = str(data)
 
+    # The image misses the successful case bookkeeping on HumanEval/32. Reproduce
+    # the pinned upstream evaluator byte for byte in a disposable copy, offline.
+    package = Path(importlib.util.find_spec("evalplus").origin).parent
+    scratch = Path("/tmp/upstream")
+    shutil.copytree(package, scratch / "evalplus", ignore=shutil.ignore_patterns("__pycache__"))
+    module = scratch / "evalplus/eval/__init__.py"
+    check = b"assert abs(_poly(*inp, out)) <= atol\r\n"
+    fixed = module.read_bytes().replace(
+        check,
+        check + b" " * 28 + b"details[i] = True\r\n" + b" " * 28 + b"progress.value += 1\r\n",
+    )
+    if hashlib.sha256(fixed).hexdigest() != payload["evaluator_sha256"]:
+        raise ValueError("Unexpected EvalPlus evaluator source")
+    module.write_bytes(fixed)
+    sys.path.insert(0, str(scratch))
+
+    import evalplus.eval
     from evalplus.data import get_human_eval_plus, get_mbpp_plus
     from evalplus.evaluate import evaluate
     from evalplus.provider.utility import EOS, extra_eos_for_direct_completion
     from evalplus.sanitize import sanitize
+
+    if Path(evalplus.eval.__file__) != module:
+        raise RuntimeError("Did not load the verified upstream evaluator")
 
     def syntax(solution, name):
         try:
@@ -71,6 +97,8 @@ def container_worker():
             else:
                 row = predictions[index]
                 prompt = problem["prompt"].strip() + "\n"
+                if payload["humaneval_indent"]:
+                    prompt += "    "
                 if hashlib.sha256(prompt.encode()).hexdigest() != row["prompt_sha256"]:
                     raise ValueError("Prompt mismatch")
                 raw = row["raw_prediction"]
@@ -147,6 +175,8 @@ def sandbox(name):
         "OMP_NUM_THREADS=1",
         "-e",
         "MKL_NUM_THREADS=1",
+        "-e",
+        f"EVALPLUS_MAX_MEMORY_BYTES={WORKER_MEMORY}",
         evalplus.IMAGE,
         "python",
         "-I",
@@ -176,19 +206,23 @@ def run_official(payload, log):
     return json.loads(proc.stdout)
 
 
-def score_task(raw, run, task, reference=False):
+def score_task(raw, run, task, reference=False, output_dir=None, *, indent=False):
+    if indent and task != "humaneval":
+        raise ValueError("Unexpected indentation diagnostic")
     file = evalplus.FILES[task]
     fetch(raw, file, offline=True)
     ids = [key for key, _, _ in evalplus.examples(raw, task)]
-    folder = run / task
+    source = run / task
+    folder = (output_dir or run) / task
+    folder.mkdir(parents=True, exist_ok=True)
     prefix = "control" if reference else "evalplus"
     output = folder / f"{prefix}.json"
     if output.exists():
         raise FileExistsError(f"Previous results at {output}")
     predictions = None
     if not reference:
-        path = folder / "predictions.jsonl"
-        meta = json.loads((folder / "summary.json").read_text())
+        path = source / "predictions.jsonl"
+        meta = json.loads((source / "summary.json").read_text())
         if meta["predictions_sha256"] != sha256(path) or meta["task"] != task:
             raise ValueError("Prediction checksum or task mismatch")
         predictions = list(map(json.loads, path.read_text().splitlines()))
@@ -196,6 +230,8 @@ def score_task(raw, run, task, reference=False):
             raise ValueError("Invalid task coverage")
     payload = {
         "task": task,
+        "humaneval_indent": indent,
+        "evaluator_sha256": EVALUATOR_SHA256,
         "predictions": predictions,
         "stops": evalplus.STOPS[task],
         "data": base64.b64encode((raw / file).read_bytes()).decode(),
@@ -212,11 +248,15 @@ def score_task(raw, run, task, reference=False):
     atomic_text(details, "".join(json.dumps(r) + "\n" for r in rows))
     result = {
         "task": task,
+        "humaneval_indent": indent,
         "reference_control": reference,
         **results,
         **summary,
         "dataset_sha256": SOURCES[file]["sha256"],
         "image": evalplus.IMAGE,
+        "evaluator_upstream": UPSTREAM,
+        "evaluator_sha256": EVALUATOR_SHA256,
+        "worker_memory_bytes": WORKER_MEMORY,
         "predictions_sha256": None if reference else meta["predictions_sha256"],
         "details_sha256": sha256(details),
         "elapsed_seconds": time.perf_counter() - start,
@@ -230,6 +270,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, help="Optional new directory for rescoring")
     parser.add_argument(
         "--tasks", nargs="+", choices=list(evalplus.FILES), default=list(evalplus.FILES)
     )
@@ -246,7 +287,14 @@ def main(argv=None):
         file = evalplus.FILES[task]
         if config["data_sha256"].get(file) != SOURCES[file]["sha256"]:
             raise ValueError(f"Missing or mismatched {task} data in generation run")
-        score_task(args.data_dir / "raw", args.run_dir, task, args.reference_control)
+        score_task(
+            args.data_dir / "raw",
+            args.run_dir,
+            task,
+            args.reference_control,
+            args.output_dir,
+            indent=config.get("humaneval_indent", False),
+        )
 
 
 if __name__ == "__main__":

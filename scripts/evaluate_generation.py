@@ -41,8 +41,8 @@ class Prompt:
         return len(self.ids)
 
 
-def prompts(raw, task, tokenizer, context):
-    source = gsm8k.examples(raw) if task == "gsm8k" else evalplus.examples(raw, task)
+def prompts(raw, task, tokenizer, context, *, indent=False):
+    source = gsm8k.examples(raw) if task == "gsm8k" else evalplus.examples(raw, task, indent=indent)
     result = []
     for task_id, text, target in source:
         ids = tokenizer.encode(text, add_special_tokens=False).ids
@@ -94,7 +94,9 @@ def read_part(task, path, batch):
 def evaluate_task(args, task, adapter, tokenizer, device, rank, world):
     folder = args.output_dir / task
     folder.mkdir(exist_ok=True)
-    items = prompts(args.data_dir / "raw", task, tokenizer, adapter.seq_len)
+    items = prompts(
+        args.data_dir / "raw", task, tokenizer, adapter.seq_len, indent=args.humaneval_indent
+    )
     groups = list(batches(items, args.batch_size, args.max_gap))
 
     def predict(batch):
@@ -180,6 +182,7 @@ def evaluate(args, device, rank, world):
             "tasks": args.tasks,
             "data_sha256": {k: SOURCES[k]["sha256"] for k in files},
             "protocol": "base",
+            "humaneval_indent": args.humaneval_indent,
             "decoding": "greedy",
             "eos": EOS,
             "max_new_tokens": 512,
@@ -223,7 +226,14 @@ def main(argv=None):
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--max-gap", type=int, default=64)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--humaneval-indent",
+        action="store_true",
+        help="Diagnostic only: prefill four spaces at the start of the function body",
+    )
     args = parser.parse_args(argv)
+    if args.humaneval_indent and args.tasks != ["humaneval"]:
+        parser.error("Use --humaneval-indent only with --tasks humaneval in a separate run")
     if len(set(args.tasks)) != len(args.tasks) or args.batch_size <= 0 or args.max_gap < 0:
         parser.error("Require unique tasks, a positive batch size and nonnegative max-gap")
     run_distributed(args, evaluate)

@@ -140,6 +140,7 @@ def test_trim_and_resume(monkeypatch, tmp_path):
         max_gap=4,
         precision="fp32",
         resume=False,
+        humaneval_indent=False,
     )
     monkeypatch.setattr(
         gen,
@@ -160,3 +161,55 @@ def test_trim_and_resume(monkeypatch, tmp_path):
     part.write_text(part.read_text().replace('"correct": true', '"correct": false'))
     with pytest.raises(ValueError, match="Inconsistent"):
         run()
+
+
+def test_rescore_is_separate_and_checks_source(tmp_path, monkeypatch):
+    source = tmp_path / "generation" / "mbpp"
+    source.mkdir(parents=True)
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    task = "Mbpp/7"
+    with gzip.open(raw / evalplus.FILES["mbpp"], "wt") as out:
+        out.write(json.dumps({"task_id": task, "prompt": "test"}) + "\n")
+    path = source / "predictions.jsonl"
+    path.write_text(json.dumps({"task_id": task}) + "\n")
+    meta = {"predictions_sha256": score_evalplus.sha256(path), "task": "mbpp"}
+    (source / "summary.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(score_evalplus, "fetch", lambda *a, **kw: None)
+
+    def fake(payload, log):
+        assert payload["evaluator_sha256"] == score_evalplus.EVALUATOR_SHA256
+        return {
+            "rows": [
+                {
+                    "task_id": task,
+                    "base_status": "pass",
+                    "plus_status": "fail",
+                    "solution": "x",
+                    "syntax_ok": True,
+                    "raw_syntax_ok": True,
+                    "has_entry_point": True,
+                }
+            ]
+        }
+
+    monkeypatch.setattr(score_evalplus, "run_official", fake)
+    dest = tmp_path / "rescored"
+    result = score_evalplus.score_task(raw, source.parent, "mbpp", output_dir=dest)
+    assert result["base"]["pass"] == 1 and result["plus"]["pass"] == 0
+    assert not (source / "evalplus.json").exists()
+    assert (dest / "mbpp" / "evalplus.json").exists()
+    with pytest.raises(FileExistsError):
+        score_evalplus.score_task(raw, source.parent, "mbpp", output_dir=dest)
+    path.write_text("tamper")
+    with pytest.raises(ValueError, match="checksum"):
+        score_evalplus.score_task(raw, source.parent, "mbpp")
+
+
+def test_indent_is_an_explicit_humaneval_only_diagnostic(tmp_path):
+    with gzip.open(tmp_path / evalplus.FILES["humaneval"], "wt") as out:
+        out.write(json.dumps({"task_id": "HumanEval/0", "prompt": "  task  "}) + "\n")
+    assert next(evalplus.examples(tmp_path, "humaneval", indent=True))[1] == "task\n    "
+    assert next(evalplus.examples(tmp_path, "humaneval"))[1] == "task\n"
+    with pytest.raises(ValueError, match="only"):
+        list(evalplus.examples(tmp_path, "mbpp", indent=True))
