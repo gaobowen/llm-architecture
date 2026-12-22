@@ -117,6 +117,8 @@ first_doc = tokens[offsets[0]:offsets[1]]
 
 ## 训练 HySparse2
 
+在 8 张 A100 上完成的 [305M 全量预训练实验](docs/hysparse2-full-training.md) 覆盖 13.34B 个目标 token。报告包含训练与验证曲线、各卡显存、吞吐变化和[分段指标 CSV](docs/hysparse2-full-metrics.csv)。
+
 [训练脚本](scripts/train.py)直接读取上一步生成的 `manifest.json`、`train.bin` 和 `val.bin`。训练命令的 `--data-dir` 指向**成品目录**，环境变量 `DATA_DIR` 仍指向原始数据根目录。每次新实验使用独立的空输出目录。
 
 在 CPU 上用小模型检查两个优化器、学习率调度、验证和保存。预览数据需至少有 257 个训练 token 和 65 个验证 token。
@@ -147,6 +149,24 @@ run=(env UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2
 - 完整计划由 `--steps` 或 `--train-tokens` 指定。两者都省略时按顺序训练一遍，丢弃末尾不足一次全局更新的部分。显式 token 预算必须是每步目标数的整数倍。数据不足时脚本会报错。
 - Muon 和 AdamW 共享 WSD 基础学习率，默认峰值 `--lr 0.001`。预热和衰减步数默认为总步数的 2% 和 20%，向下取整。可用 `--warmup-steps`、`--decay-steps` 和 `--min-lr-ratio` 覆盖。详见[参数分组及训练约定](docs/training.md)。
 - 输出目录包含 `config.json`、`metrics.jsonl` 和原子替换的 `latest.pt`。每次保存只保留最新检查点。中断后用相同的训练计划和输出目录加 `--resume`，去掉之前的 `--stop-after`。查看所有选项可运行 `uv run --locked --extra cpu python scripts/train.py --help`。
+
+### 全量预训练
+
+按上文准备好 CUDA 环境和数据后，在训练机的仓库根目录执行。下例使用新的输出目录，从头顺序训练一遍，按完整批次数计算 WSD 计划。使用本次实验的预处理数据时，共更新 67,857 步。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+uv run --locked --offline --extra cu126 torchrun \
+  --standalone --nproc-per-node=8 scripts/train.py \
+  --device cuda --precision bf16 --seed 42 \
+  --data-dir "$DATA_DIR/processed/smollm2" \
+  --output-dir "runs/hysparse2-305m-full-$(date +%Y%m%d-%H%M%S)" \
+  --seq-len 2048 --batch-size 4 --grad-accum 3 \
+  --lr 0.001 --grad-clip 1.0 \
+  --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100
+```
+
+每次验证使用同一段 196,608 个目标 token。训练日志自带每卡 PyTorch 分配峰值。如需复测整卡占用，在另一终端同步运行 `nvidia-smi --query-gpu=timestamp,index,memory.used,utilization.gpu,power.draw --format=csv,noheader,nounits -lms 1000`，将输出保存到独立的 CSV 文件。
 
 ## 开发检查
 
