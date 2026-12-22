@@ -56,3 +56,10 @@ class HySparse2Adapter:
             raise RuntimeError("Expected one selection per anchor")
         # The vocabulary projection is position-wise. Skip non-query logits at long lengths.
         return self.model.lm_head(hidden[:, -suffix::2]), torch.stack(selected)
+
+    def prefill(self, inputs):
+        return self.model.prefill(inputs)
+
+    def decode(self, inputs, cache):
+        result = self.model(inputs, cache=cache, use_cache=True, last_token_only=True)
+        return result.logits[:, -1], result.cache

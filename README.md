@@ -211,6 +211,36 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
 - 直接读取两个锚点传给稀疏层的窗口外索引。在重复键位置读取预测，统计原始键、原始值及同一锚点同时选中两者的比例。每个锚点只计一次。对照为同序列其余值的入选率和按每个查询实际候选数计算的均匀随机命中率。
 - `results.json` 记录逐长度、逐锚点结果。主要指标 `mean_value_rate` 对锚点和查询等权平均，`any_value_rate` 表示至少一个锚点命中。另报全词表和仅限本序列候选值的 Top-1 正确率。`metrics.jsonl` 记录进度，`sequences-<长度>.jsonl` 保存逐样本计数，支持配对比较。
 
+## 准备评测数据
+
+使用独立的 uv 环境运行[数据准备脚本](scripts/prepare_benchmarks.py)。`DATA_DIR` 与预训练使用同一数据根目录。新实验使用新目录，避免覆盖已有测试集。
+
+```bash
+export BENCH="$DATA_DIR/benchmarks/hysparse2-v1"
+export UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks"
+uv sync --locked --no-dev --extra benchmarks
+uv run --locked --no-dev --extra benchmarks python scripts/prepare_benchmarks.py \
+  --output-dir "$BENCH" --lengths 2048 4096 8192 16384 --samples 100 --seed 42 --workers 16
+```
+
+- [数据来源与校验值](scripts/benchmark_sources.json)固定全部原始文件。脚本在 `raw/` 下校验 GSM8K、HumanEval+、MBPP+ 和 RULER 的原始数据。后续可用 `--offline` 读取已有缓存，`--tokenizer-json` 可指定训练版本分词器。
+- [RULER v1](https://github.com/NVIDIA/RULER/tree/db43f92ff634bbce1c33d1fb15858aec4bba509a/scripts) 使用原始 Base 模板及答案前缀，按 SmolLM2 分词器计长。生成器从已校验的临时副本运行。英文词表直接按 LFS 摘要校验，作文背景使用官方拼接顺序中排在最前的 49 个文本文件，足以覆盖 16K。QA 超长时逐篇减少干扰文档，保留原问题与支持文档。
+- 每档生成 13 项任务，输出到 `ruler/<长度>/<任务>/test.jsonl`。清单 `ruler/manifest.json` 记录生成参数、样本数、长度范围和文件摘要。长度上限含各任务的生成预算。样本和权重均不入库。
+
+## RULER 长上下文评测
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  scripts/evaluate_ruler.py --adapter hysparse2 --device cuda --precision bf16 \
+  --checkpoint runs/hysparse2-305m-full/latest.pt --data-dir "$BENCH/ruler" \
+  --batch-size 16 --max-gap 32 --output-dir runs/ruler-hysparse2-305m
+```
+
+[通用生成接口](evaluation/generation.py)按批预填充 KV，变长输入在各自行的提示结束后才开始贪心生成，支持 EOS、停止序列及逐样本生成上限。RULER 只用 EOS 和任务长度上限。输入不包含参考答案字段，评分只读取模型新生成的文本。
+
+[评测脚本](scripts/evaluate_ruler.py)默认覆盖清单中的全部长度，可用 `--lengths` 选取子集。每卡按批原子保存结果。中断后保持代码、数据、权重和参数一致，使用相同输出目录并追加 `--resume`。各长度目录下有逐卡进度、逐题预测和分任务汇总。总表为 `results.json`，事件日志为 `metrics.jsonl`。QA 匹配任一参考答案即得分，其他任务按命中的目标比例计分，最终报告 13 项任务的算术平均分。
+
 ## 开发检查
 
 ```bash

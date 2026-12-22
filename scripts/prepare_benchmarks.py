@@ -90,7 +90,7 @@ def adapt_qa(path):
                     removable = [d for d in docs if DOCS[d].split('\\n', 1)[0] not in row.get('support', set())]
                     if not row.get('support') or not removable:
                         raise
-                    docs.remove(removable[-1])
+                    docs.remove(max(removable, key=lambda d: len(TOKENIZER.text_to_tokens(DOCS[d]))))
                     used_docs = len(docs)"""
     if source.count(old) != 1 or "'support':" not in source:
         raise ValueError("Unexpected upstream QA generator")
