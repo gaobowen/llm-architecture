@@ -1,0 +1,319 @@
+{
+  "config": {
+    "git": {
+      "commit": "cd0ee2790d3f24d4362cefc3b1f5e1daaf0c485b",
+      "dirty": false
+    },
+    "adapter": "hysparse2",
+    "checkpoint_sha256": "726638be481cb868fc24ee418c31f75648b2efbaeb6427e7b279c208eb0e7968",
+    "checkpoint_step": 67857,
+    "training_length": 2048,
+    "device": "cuda",
+    "precision": "bf16",
+    "forward_mode": "full",
+    "torch_version": "2.12.1+cu126",
+    "numpy_version": "2.5.5",
+    "world_size": 8,
+    "batch_size": 2,
+    "window": 128,
+    "top_k": 1024,
+    "anchors": 2,
+    "vocab_size": 49152,
+    "first_token": 256,
+    "pairs": 64,
+    "seed": 42,
+    "sequences": 512,
+    "lengths": [
+      2048,
+      4096,
+      8192,
+      16384
+    ]
+  },
+  "results": [
+    {
+      "length": 2048,
+      "sequences": 512,
+      "queries": 32768,
+      "uniform_rate": 0.5519429183803037,
+      "anchors": [
+        {
+          "anchor": 1,
+          "counts": {
+            "key": 29770,
+            "value": 32574,
+            "pair": 29728,
+            "other": 1812309
+          },
+          "key_rate": 0.90850830078125,
+          "value_rate": 0.99407958984375,
+          "pair_rate": 0.9072265625,
+          "other_value_rate": 0.8778933570498512
+        },
+        {
+          "anchor": 2,
+          "counts": {
+            "key": 30620,
+            "value": 31762,
+            "pair": 30107,
+            "other": 1678646
+          },
+          "key_rate": 0.9344482421875,
+          "value_rate": 0.96929931640625,
+          "pair_rate": 0.918792724609375,
+          "other_value_rate": 0.8131461976066469
+        }
+      ],
+      "mean_value_rate": 0.981689453125,
+      "mean_other_value_rate": 0.845519777328249,
+      "paired_difference": 0.13616967579675102,
+      "paired_se": 0.0020179347223718853,
+      "any_value_rate": 0.995880126953125,
+      "all_value_rate": 0.967498779296875,
+      "accuracy": 0.21258544921875,
+      "candidate_accuracy": 0.51580810546875,
+      "counts": {
+        "any_value": 32633,
+        "all_value": 31703,
+        "correct": 6966,
+        "candidate_correct": 16902,
+        "correct_and_hit": 6966
+      },
+      "elapsed_seconds": 8.720850337995216,
+      "peak_bytes_per_rank": [
+        1668591616,
+        1668591616,
+        1668591616,
+        1668591616,
+        1668591616,
+        1668591616,
+        1668591616,
+        1668591616
+      ],
+      "sequences_per_rank": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "sequences_sha256": "e07e12b8f8818fa564b81a4f806375e05a2a437f98d05db7f57a7e0fe49c9956"
+    },
+    {
+      "length": 4096,
+      "sequences": 512,
+      "queries": 32768,
+      "uniform_rate": 0.26231857684431287,
+      "anchors": [
+        {
+          "anchor": 1,
+          "counts": {
+            "key": 23292,
+            "value": 31615,
+            "pair": 23099,
+            "other": 1282850
+          },
+          "key_rate": 0.7108154296875,
+          "value_rate": 0.964813232421875,
+          "pair_rate": 0.704925537109375,
+          "other_value_rate": 0.6214202396453373
+        },
+        {
+          "anchor": 2,
+          "counts": {
+            "key": 22936,
+            "value": 27588,
+            "pair": 21424,
+            "other": 948973
+          },
+          "key_rate": 0.699951171875,
+          "value_rate": 0.8419189453125,
+          "pair_rate": 0.65380859375,
+          "other_value_rate": 0.45968821692088296
+        }
+      ],
+      "mean_value_rate": 0.9033660888671875,
+      "mean_other_value_rate": 0.5405542282831102,
+      "paired_difference": 0.36281186058407733,
+      "paired_se": 0.002941907135869362,
+      "any_value_rate": 0.97296142578125,
+      "all_value_rate": 0.833770751953125,
+      "accuracy": 0.11346435546875,
+      "candidate_accuracy": 0.3883056640625,
+      "counts": {
+        "any_value": 31882,
+        "all_value": 27321,
+        "correct": 3718,
+        "candidate_correct": 12724,
+        "correct_and_hit": 3718
+      },
+      "elapsed_seconds": 17.84210366709158,
+      "peak_bytes_per_rank": [
+        2104963072,
+        2104963072,
+        2104963072,
+        2104963072,
+        2104963072,
+        2104963072,
+        2104963072,
+        2104963072
+      ],
+      "sequences_per_rank": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "sequences_sha256": "01c53f18ccd5469603e7d32a120df2f97d138cf434ed148e16d5567529ed4d67"
+    },
+    {
+      "length": 8192,
+      "sequences": 512,
+      "queries": 32768,
+      "uniform_rate": 0.12800273010477708,
+      "anchors": [
+        {
+          "anchor": 1,
+          "counts": {
+            "key": 14705,
+            "value": 28622,
+            "pair": 14134,
+            "other": 689318
+          },
+          "key_rate": 0.448760986328125,
+          "value_rate": 0.87347412109375,
+          "pair_rate": 0.43133544921875,
+          "other_value_rate": 0.3339097764756944
+        },
+        {
+          "anchor": 2,
+          "counts": {
+            "key": 12956,
+            "value": 20095,
+            "pair": 10995,
+            "other": 402273
+          },
+          "key_rate": 0.3953857421875,
+          "value_rate": 0.613250732421875,
+          "pair_rate": 0.335540771484375,
+          "other_value_rate": 0.19486345563616073
+        }
+      ],
+      "mean_value_rate": 0.7433624267578125,
+      "mean_other_value_rate": 0.26438661605592756,
+      "paired_difference": 0.47897581070188494,
+      "paired_se": 0.0020878218076382828,
+      "any_value_rate": 0.89288330078125,
+      "all_value_rate": 0.593841552734375,
+      "accuracy": 0.055816650390625,
+      "candidate_accuracy": 0.275054931640625,
+      "counts": {
+        "any_value": 29258,
+        "all_value": 19459,
+        "correct": 1829,
+        "candidate_correct": 9013,
+        "correct_and_hit": 1829
+      },
+      "elapsed_seconds": 42.469845284940675,
+      "peak_bytes_per_rank": [
+        2977705984,
+        2977705984,
+        2977705984,
+        2977705984,
+        2977705984,
+        2977705984,
+        2977705984,
+        2977705984
+      ],
+      "sequences_per_rank": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "sequences_sha256": "87c18ea684151936a7a95ded117b68fc5044b7517a6919b5cc2927ede5ab051e"
+    },
+    {
+      "length": 16384,
+      "sequences": 512,
+      "queries": 32768,
+      "uniform_rate": 0.06324143597649978,
+      "anchors": [
+        {
+          "anchor": 1,
+          "counts": {
+            "key": 8117,
+            "value": 21983,
+            "pair": 6886,
+            "other": 320520
+          },
+          "key_rate": 0.247711181640625,
+          "value_rate": 0.670867919921875,
+          "pair_rate": 0.21014404296875,
+          "other_value_rate": 0.15526181175595238
+        },
+        {
+          "anchor": 2,
+          "counts": {
+            "key": 6067,
+            "value": 12310,
+            "pair": 4469,
+            "other": 144204
+          },
+          "key_rate": 0.185150146484375,
+          "value_rate": 0.37567138671875,
+          "pair_rate": 0.136383056640625,
+          "other_value_rate": 0.06985328311011904
+        }
+      ],
+      "mean_value_rate": 0.5232696533203125,
+      "mean_other_value_rate": 0.11255754743303571,
+      "paired_difference": 0.4107121058872768,
+      "paired_se": 0.002803429907016094,
+      "any_value_rate": 0.703887939453125,
+      "all_value_rate": 0.3426513671875,
+      "accuracy": 0.02484130859375,
+      "candidate_accuracy": 0.17474365234375,
+      "counts": {
+        "any_value": 23065,
+        "all_value": 11228,
+        "correct": 814,
+        "candidate_correct": 5726,
+        "correct_and_hit": 814
+      },
+      "elapsed_seconds": 113.23234803997912,
+      "peak_bytes_per_rank": [
+        4723191808,
+        4723191808,
+        4723191808,
+        4723191808,
+        4723191808,
+        4723191808,
+        4723191808,
+        4723191808
+      ],
+      "sequences_per_rank": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "sequences_sha256": "0d44e6df487324e380028ee61ad2d34843a0eebb32140ef55ec879044b44f20d"
+    }
+  ]
+}

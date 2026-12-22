@@ -193,6 +193,8 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
 
 ## MQAR 长上下文检索评测
 
+HySparse2 305M 最终检查点的实测数据见[窗口外 Top-K 命中率与答题正确率](docs/HySparse2/evaluation/mqar.md)。
+
 [评测脚本](scripts/evaluate_mqar.py) 使用 [MQAR](https://arxiv.org/abs/2312.04927) 的长间隔变体，在原生检查点上做零样本评测。样本在线合成，无需预训练数据或额外下载。默认评测训练长度 2,048 及 4,096、8,192、16,384 三档外推长度。
 
 ```bash

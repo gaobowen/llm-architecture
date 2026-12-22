@@ -17,3 +17,4 @@
 | [1,000 步稳定性测试](hysparse2-stability.md) | [训练曲线](hysparse2-stability.png) |
 | [305M 全量预训练](hysparse2-full-training.md) | [训练曲线](hysparse2-full-training.png) · [吞吐与显存](hysparse2-full-performance.png) · [分段指标 CSV](hysparse2-full-metrics.csv) |
 | [305M 完整验证集与分领域 PPL](evaluation/perplexity.md) | [原始结果 JSON](evaluation/perplexity.json) · [8 卡复现命令](../../README.md#评测完整验证集和分领域-ppl) |
+| [305M 长距离 MQAR 检索](evaluation/mqar.md) | [命中率与答题曲线](evaluation/mqar.png) · [整段结果](evaluation/mqar.json) · [缓存结果](evaluation/mqar-cached.json) · [8 卡复现命令](../../README.md#mqar-长上下文检索评测) |
