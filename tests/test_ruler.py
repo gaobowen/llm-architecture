@@ -11,7 +11,7 @@ from evaluation import ruler
 from evaluation.adapters.hysparse2 import HySparse2Adapter
 from evaluation.generation import generate
 from HySparse2 import HySparse2Config, HySparse2ForCausalLM
-from scripts import evaluate_ruler, prepare_data
+from scripts import analyze_ruler, evaluate_ruler, prepare_data
 
 
 class Increment:
@@ -92,6 +92,28 @@ def test_scoring_and_batches():
     assert [[r.index for r in b] for b in groups] == [[1, 2], [3], [0], [4], [5]]
 
 
+def test_retrieval_distance_boundary_and_partial_hits():
+    from tokenizers import Tokenizer, models, pre_tokenizers
+
+    tokenizer = Tokenizer(models.WordLevel({"1234567": 0, "x": 1}))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    examples = [
+        ruler.Example("niah_single_1", i, prompt, 3, ["1234567"])
+        for i, prompt in enumerate(("1234567 x x", "x 1234567 x", "1234567 1234567 x"))
+    ]
+    examples.append(ruler.Example("niah_multiquery", 0, "x", 1, ["foo", "bar"]))
+    rows = [{"prediction": "9999999 1234567", "score": 1.0}] * 3
+    rows.append({"prediction": "Foo foo", "score": 0.5})
+    stats = analyze_ruler.retrieval(rows, examples, tokenizer, distance=2)
+    assert stats["distant"]["niah_single_1"] == {
+        "eligible": 1,
+        "hits": 1,
+        "first_number_hits": 0,
+        "ambiguous": 1,
+    }
+    assert stats["multi_target_hit_histograms"]["niah_multiquery"] == {1: 1}
+
+
 def test_resume_and_reference_is_scorer_only(tmp_path, tiny, monkeypatch):
     class Tokenizer:
         def encode(self, text, add_special_tokens):
@@ -102,6 +124,7 @@ def test_resume_and_reference_is_scorer_only(tmp_path, tiny, monkeypatch):
             return "ONE"
 
     monkeypatch.setattr(evaluate_ruler, "load_tokenizer", lambda _: Tokenizer())
+    monkeypatch.setattr(analyze_ruler, "load_tokenizer", lambda _: Tokenizer())
     monkeypatch.setattr(ruler, "BUDGETS", {"qa_1": 2, "vt": 2})
     data = tmp_path / "data"
     data.mkdir()
@@ -161,6 +184,11 @@ def test_resume_and_reference_is_scorer_only(tmp_path, tiny, monkeypatch):
     resumed = json.loads((out / "results.json").read_text())["results"][0]
     assert resumed["ranks"][0]["reused"] == 3
     assert resumed["predictions_sha256"] == summary["predictions_sha256"]
+    assert analyze_ruler.analyze(data, out)["results"][0]["distant"] == {}
+    predictions = out / "32" / "predictions.jsonl"
+    predictions.write_text("tamper")
+    with pytest.raises(ValueError, match="Prediction checksum"):
+        analyze_ruler.analyze(data, out)
     with pytest.raises(ValueError, match="Resume"):
         evaluate_ruler.main([*args, "--resume", "--batch-size", "1"])
     path.write_text("tamper")

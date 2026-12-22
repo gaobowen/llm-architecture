@@ -1,0 +1,495 @@
+{
+  "version": 1,
+  "upstream": "db43f92ff634bbce1c33d1fb15858aec4bba509a",
+  "protocol": "base",
+  "seed": 42,
+  "lengths": [
+    2048,
+    4096,
+    8192,
+    16384
+  ],
+  "tasks": [
+    "niah_single_1",
+    "niah_single_2",
+    "niah_single_3",
+    "niah_multikey_1",
+    "niah_multikey_2",
+    "niah_multikey_3",
+    "niah_multivalue",
+    "niah_multiquery",
+    "vt",
+    "cwe",
+    "fwe",
+    "qa_1",
+    "qa_2"
+  ],
+  "samples": 100,
+  "tokenizer_sha256": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c",
+  "sources": {
+    "HumanEvalPlus.jsonl.gz": {
+      "url": "https://github.com/evalplus/humanevalplus_release/releases/download/v0.1.10/HumanEvalPlus.jsonl.gz",
+      "sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101"
+    },
+    "MbppPlus.jsonl.gz": {
+      "url": "https://github.com/evalplus/mbppplus_release/releases/download/v0.2.0/MbppPlus.jsonl.gz",
+      "sha256": "af43697e8791c4c149bdfd6b489d8b5412507551ac20e28a439f650b8225db63"
+    },
+    "english_words.json": {
+      "url": "https://media.githubusercontent.com/media/NVIDIA/RULER/db43f92ff634bbce1c33d1fb15858aec4bba509a/scripts/data/synthetic/json/english_words.json",
+      "sha256": "affcd6d45fdf3cc843d585c99c97ad615094e760e6c4756b654bab6c73bc2eca"
+    },
+    "essays.zip": {
+      "url": "https://codeload.github.com/gkamradt/LLMTest_NeedleInAHaystack/zip/021385d68d3202e37893e9d3cd29011c569abe30",
+      "sha256": "5d0676c0152ab611707e89c8e6b41c99af6905189e52ef894e0b56109620d147"
+    },
+    "gsm8k-test.jsonl": {
+      "url": "https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl",
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+    },
+    "gsm8k-train.jsonl": {
+      "url": "https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/train.jsonl",
+      "sha256": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465"
+    },
+    "hotpotqa.json": {
+      "url": "https://huggingface.co/datasets/namlh2004/hotpotqa/resolve/7e54db4656209750ff487f6fdf8e39a66dba136b/hotpot_dev_distractor_v1.json",
+      "sha256": "e3da074df24e8369009918aa5cdbdd254dadcde4c63f7569d36afd6f2268caa8"
+    },
+    "punkt_tab.zip": {
+      "url": "https://raw.githubusercontent.com/nltk/nltk_data/550b6625bcef1f2abff2ff770a5a0d272c9c6b2a/packages/tokenizers/punkt_tab.zip",
+      "sha256": "e57f64187974277726a3417ca6f181ec5403676c717672eef6a748a7b20e0106"
+    },
+    "ruler.zip": {
+      "url": "https://codeload.github.com/NVIDIA/RULER/zip/db43f92ff634bbce1c33d1fb15858aec4bba509a",
+      "sha256": "8423b2afaab612306924d079b3c365853cd0f9eeeed444b901ae25cee1ddea03"
+    },
+    "squad.json": {
+      "url": "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v2.0.json",
+      "sha256": "80a5225e94905956a6446d296ca1093975c4d3b3260f1d6c8f68bc2ab77182d8"
+    }
+  },
+  "other_benchmarks": {
+    "gsm8k-train.jsonl": 7473,
+    "gsm8k-test.jsonl": 1319,
+    "HumanEvalPlus.jsonl.gz": 164,
+    "MbppPlus.jsonl.gz": 378
+  },
+  "files": {
+    "2048/niah_single_1": {
+      "count": 100,
+      "min_input": 1904,
+      "max_input": 1919,
+      "input_tokens": 190835,
+      "max_new_tokens": 128,
+      "sha256": "d60b7156fab3e8d341b16c92d400a8f6bea084b51e7d8438a6901422ee06a8a7"
+    },
+    "2048/niah_single_2": {
+      "count": 100,
+      "min_input": 1289,
+      "max_input": 1919,
+      "input_tokens": 166866,
+      "max_new_tokens": 128,
+      "sha256": "130b52c1799def5e0f0462fa0fe2236df301c94c82ae5a9100833842352cc2b0"
+    },
+    "2048/niah_single_3": {
+      "count": 100,
+      "min_input": 1286,
+      "max_input": 1920,
+      "input_tokens": 162387,
+      "max_new_tokens": 128,
+      "sha256": "35762fc278ec047a60d357e6dfd99ec9f42937a6513c89c612abc25b66d378c6"
+    },
+    "2048/niah_multikey_1": {
+      "count": 100,
+      "min_input": 1288,
+      "max_input": 1920,
+      "input_tokens": 147808,
+      "max_new_tokens": 128,
+      "sha256": "b8c499cd2057c675e2aba67dd7ba7d2aa55b8704fc55b752cfe4d9321756451b"
+    },
+    "2048/niah_multikey_2": {
+      "count": 100,
+      "min_input": 1783,
+      "max_input": 1920,
+      "input_tokens": 186130,
+      "max_new_tokens": 128,
+      "sha256": "cad0a1b0b0fd086274c4796bafa387f8ea8924578194f9894d34b613a4517b4d"
+    },
+    "2048/niah_multikey_3": {
+      "count": 100,
+      "min_input": 1864,
+      "max_input": 1920,
+      "input_tokens": 189209,
+      "max_new_tokens": 128,
+      "sha256": "d0bca050610f5e17223f8cf2f1d9d7442f40060c43d0b9981116d30845fee051"
+    },
+    "2048/niah_multivalue": {
+      "count": 100,
+      "min_input": 1288,
+      "max_input": 1920,
+      "input_tokens": 156392,
+      "max_new_tokens": 128,
+      "sha256": "585e1756b20aff3ba59a12afe68079c111e0dc44e69501b36befa8bb3ebf916c"
+    },
+    "2048/niah_multiquery": {
+      "count": 100,
+      "min_input": 1276,
+      "max_input": 1919,
+      "input_tokens": 155205,
+      "max_new_tokens": 128,
+      "sha256": "ca63008835b2e66e1be9f061a53c8fe4becad07df2237c73dd88517eb54314dd"
+    },
+    "2048/vt": {
+      "count": 100,
+      "min_input": 1988,
+      "max_input": 2006,
+      "input_tokens": 199567,
+      "max_new_tokens": 30,
+      "sha256": "a9a1cc12989b913e667ebfa4e2e0f764205c4d6dbbbc32e3e9fbb12090a0bfc7"
+    },
+    "2048/cwe": {
+      "count": 100,
+      "min_input": 1823,
+      "max_input": 1928,
+      "input_tokens": 188737,
+      "max_new_tokens": 120,
+      "sha256": "128256800fce962b33f01e1534dc09a24df8f7ab4706cb55cce0d5da5cec6caf"
+    },
+    "2048/fwe": {
+      "count": 100,
+      "min_input": 1714,
+      "max_input": 1997,
+      "input_tokens": 191169,
+      "max_new_tokens": 50,
+      "sha256": "94c95246eafce26ab02bed1ac5b60a2fedcc5e77eeab72f06d93334c16136974"
+    },
+    "2048/qa_1": {
+      "count": 100,
+      "min_input": 1233,
+      "max_input": 1983,
+      "input_tokens": 174056,
+      "max_new_tokens": 32,
+      "sha256": "9ec31cc195c82bdb75290934ef670dd423f3e1bee72d02abf5279ca07441d9ff"
+    },
+    "2048/qa_2": {
+      "count": 100,
+      "min_input": 1322,
+      "max_input": 2015,
+      "input_tokens": 182301,
+      "max_new_tokens": 32,
+      "sha256": "f66ccf9e9b2bb9a01cdfbdc33d5255df717e019cf642a75bed4c53959c28d58d"
+    },
+    "4096/niah_single_1": {
+      "count": 100,
+      "min_input": 3332,
+      "max_input": 3966,
+      "input_tokens": 395210,
+      "max_new_tokens": 128,
+      "sha256": "7ae967c3f1c915293b7bfec57030a1bdd2d0c71ed8fd9aae005fa13f4993050e"
+    },
+    "4096/niah_single_2": {
+      "count": 100,
+      "min_input": 3328,
+      "max_input": 3968,
+      "input_tokens": 382582,
+      "max_new_tokens": 128,
+      "sha256": "a5881a4c1b5b698f099f31ae6b7cdff0779aa63bdc2df2051023701f41ca856d"
+    },
+    "4096/niah_single_3": {
+      "count": 100,
+      "min_input": 3329,
+      "max_input": 3968,
+      "input_tokens": 373227,
+      "max_new_tokens": 128,
+      "sha256": "39db2e32ee1b783611fe08e28c66f91d430daa59d859f2b820b9312d55e648bd"
+    },
+    "4096/niah_multikey_1": {
+      "count": 100,
+      "min_input": 3323,
+      "max_input": 3968,
+      "input_tokens": 337658,
+      "max_new_tokens": 128,
+      "sha256": "5cf09f2a82c8a1ed2d817ea2259670cc0c9d1f7858d4206336565bac947be3e8"
+    },
+    "4096/niah_multikey_2": {
+      "count": 100,
+      "min_input": 3332,
+      "max_input": 3968,
+      "input_tokens": 391027,
+      "max_new_tokens": 128,
+      "sha256": "d0b56a916352694a08a03e93cc155fb67e0f986f7275dac0b0764a6cb8dcc1a6"
+    },
+    "4096/niah_multikey_3": {
+      "count": 100,
+      "min_input": 3866,
+      "max_input": 3949,
+      "input_tokens": 390200,
+      "max_new_tokens": 128,
+      "sha256": "21515f2d9ca7ef286502b0379b351f8c91e3a22331b4b31c55037f9987d013b9"
+    },
+    "4096/niah_multivalue": {
+      "count": 100,
+      "min_input": 3315,
+      "max_input": 3968,
+      "input_tokens": 380247,
+      "max_new_tokens": 128,
+      "sha256": "8bff4cdb0e658237a8a0523ac9d9b2ca2a565d3a6a757090d9a328c84e95d57a"
+    },
+    "4096/niah_multiquery": {
+      "count": 100,
+      "min_input": 3318,
+      "max_input": 3968,
+      "input_tokens": 358458,
+      "max_new_tokens": 128,
+      "sha256": "07d1593a7a02e98ad677fced4eefa10c0b77d94f9a9abb9bf8b0a2a863009af6"
+    },
+    "4096/vt": {
+      "count": 100,
+      "min_input": 3810,
+      "max_input": 4066,
+      "input_tokens": 385669,
+      "max_new_tokens": 30,
+      "sha256": "5eb7e8c0233fa6e48c6743dab8d6c33952f41ddd5df527a44bdf78cd3d9ad8c1"
+    },
+    "4096/cwe": {
+      "count": 100,
+      "min_input": 3548,
+      "max_input": 3976,
+      "input_tokens": 385347,
+      "max_new_tokens": 120,
+      "sha256": "5f418bffa010502792c242b21cd34970d2452d494ded9205fdb6566dfc729ce5"
+    },
+    "4096/fwe": {
+      "count": 100,
+      "min_input": 3224,
+      "max_input": 4038,
+      "input_tokens": 372904,
+      "max_new_tokens": 50,
+      "sha256": "b10fe8860cc0221913c91d9a81dacd0d0eeba3c6c1a0f194de390a4a6e02ea5c"
+    },
+    "4096/qa_1": {
+      "count": 100,
+      "min_input": 3144,
+      "max_input": 4060,
+      "input_tokens": 377964,
+      "max_new_tokens": 32,
+      "sha256": "bc93b9810cc401ac2deefad812784cd73f9885f03e05cf9d448fbd247ea361ca"
+    },
+    "4096/qa_2": {
+      "count": 100,
+      "min_input": 2864,
+      "max_input": 4011,
+      "input_tokens": 364617,
+      "max_new_tokens": 32,
+      "sha256": "4861cdd56401ab64d1d8544821dffb761c38645b74b25827ffa8912dfa3fa91e"
+    },
+    "8192/niah_single_1": {
+      "count": 100,
+      "min_input": 7429,
+      "max_input": 8063,
+      "input_tokens": 801430,
+      "max_new_tokens": 128,
+      "sha256": "c79f15de9ef7ac3b7c12ca3947c5c7068321203111998c08b6b95ee2108e8d64"
+    },
+    "8192/niah_single_2": {
+      "count": 100,
+      "min_input": 7464,
+      "max_input": 8064,
+      "input_tokens": 783166,
+      "max_new_tokens": 128,
+      "sha256": "9b42af0a5f5c7a5db200213621d8626d6061598fcbe139afac038d3c6158340f"
+    },
+    "8192/niah_single_3": {
+      "count": 100,
+      "min_input": 7464,
+      "max_input": 8064,
+      "input_tokens": 764227,
+      "max_new_tokens": 128,
+      "sha256": "f487795343a296e1fdc8256f18e03c6ecdce4b1e7fea0c4fef5cdfc64931a3de"
+    },
+    "8192/niah_multikey_1": {
+      "count": 100,
+      "min_input": 7459,
+      "max_input": 8064,
+      "input_tokens": 764128,
+      "max_new_tokens": 128,
+      "sha256": "d54f46fa077bd00ca34454b75501f71d31dc8e4311aedf38706d1cbf9f9e8c08"
+    },
+    "8192/niah_multikey_2": {
+      "count": 100,
+      "min_input": 7411,
+      "max_input": 8063,
+      "input_tokens": 794496,
+      "max_new_tokens": 128,
+      "sha256": "b48be296fb3b3917bfcb718c68f143438295d2c9e5cafa869707ffb78c3e671e"
+    },
+    "8192/niah_multikey_3": {
+      "count": 100,
+      "min_input": 5980,
+      "max_input": 8058,
+      "input_tokens": 798723,
+      "max_new_tokens": 128,
+      "sha256": "66b04d684a734f112d690c22482f3dd42fa1333e3f174de88750111e7831e5ae"
+    },
+    "8192/niah_multivalue": {
+      "count": 100,
+      "min_input": 7459,
+      "max_input": 8064,
+      "input_tokens": 772331,
+      "max_new_tokens": 128,
+      "sha256": "4e4c6953a377e2319440cff6082f96c600c7e811bc9968868d7ebb26f4b5fecc"
+    },
+    "8192/niah_multiquery": {
+      "count": 100,
+      "min_input": 7455,
+      "max_input": 8064,
+      "input_tokens": 776978,
+      "max_new_tokens": 128,
+      "sha256": "cffa9894800c2d020f300f1e79c125ba1ea3c84dfd0afbcd91edb4254f0b30d0"
+    },
+    "8192/vt": {
+      "count": 100,
+      "min_input": 8137,
+      "max_input": 8155,
+      "input_tokens": 814495,
+      "max_new_tokens": 30,
+      "sha256": "d7c5d5e928a4f416c81c74ecf9c0b6cfd1c6745dfe25b2fe0c4e9ab99cc7f07f"
+    },
+    "8192/cwe": {
+      "count": 100,
+      "min_input": 7712,
+      "max_input": 8072,
+      "input_tokens": 794037,
+      "max_new_tokens": 120,
+      "sha256": "9fc1dae236f4f3a6041191f0ac30c4c6bb10c281459ceb9542cf160ba32eafdc"
+    },
+    "8192/fwe": {
+      "count": 100,
+      "min_input": 6650,
+      "max_input": 8118,
+      "input_tokens": 743236,
+      "max_new_tokens": 50,
+      "sha256": "0bd314d92653104ceec092cff939f7dc509d027a4c6b95b10bf8c8589cabf673"
+    },
+    "8192/qa_1": {
+      "count": 100,
+      "min_input": 6510,
+      "max_input": 8147,
+      "input_tokens": 780815,
+      "max_new_tokens": 32,
+      "sha256": "7bec441327ed91cfd77d994e6a5c91f4bfe0f6a4d68e6dc408f23ec9af0a88ce"
+    },
+    "8192/qa_2": {
+      "count": 100,
+      "min_input": 6989,
+      "max_input": 8160,
+      "input_tokens": 777798,
+      "max_new_tokens": 32,
+      "sha256": "1206740b0c9b36bb6338825850691905de46e39fd76545714d6db038f9246d97"
+    },
+    "16384/niah_single_1": {
+      "count": 100,
+      "min_input": 15629,
+      "max_input": 16254,
+      "input_tokens": 1572022,
+      "max_new_tokens": 128,
+      "sha256": "1eb9ba646d91166ba1738ed2a7b2b5f04a926d55f706a83d98dc283f14076fd8"
+    },
+    "16384/niah_single_2": {
+      "count": 100,
+      "min_input": 15660,
+      "max_input": 16254,
+      "input_tokens": 1601812,
+      "max_new_tokens": 128,
+      "sha256": "b6bed5d39e0fbd8245687688695943faed6ec19f4b07271c97f2da169e7b9f2f"
+    },
+    "16384/niah_single_3": {
+      "count": 100,
+      "min_input": 15658,
+      "max_input": 16256,
+      "input_tokens": 1582974,
+      "max_new_tokens": 128,
+      "sha256": "869be10672f50fd926c998df317630c03b8c462c8afd93817753235909cdf53d"
+    },
+    "16384/niah_multikey_1": {
+      "count": 100,
+      "min_input": 15653,
+      "max_input": 16256,
+      "input_tokens": 1585198,
+      "max_new_tokens": 128,
+      "sha256": "17c7eedfea47948abcb3cd09908a2b552a62211622aff91e31fe1c9926dcfcd8"
+    },
+    "16384/niah_multikey_2": {
+      "count": 100,
+      "min_input": 15629,
+      "max_input": 16256,
+      "input_tokens": 1575920,
+      "max_new_tokens": 128,
+      "sha256": "35348404a04b76e2563f3716203442f11d19b5d8a24cd26a444f6c5d2bb9d8eb"
+    },
+    "16384/niah_multikey_3": {
+      "count": 100,
+      "min_input": 14175,
+      "max_input": 16256,
+      "input_tokens": 1595079,
+      "max_new_tokens": 128,
+      "sha256": "582524b093c42c6caf5ee7c52b8e03ab9af4a589a0e160482b17846f3649c7ef"
+    },
+    "16384/niah_multivalue": {
+      "count": 100,
+      "min_input": 15651,
+      "max_input": 16254,
+      "input_tokens": 1592601,
+      "max_new_tokens": 128,
+      "sha256": "289c4fa1452d9fdea841a5ca38801f0b1696355c245691043c76296b0bf56f68"
+    },
+    "16384/niah_multiquery": {
+      "count": 100,
+      "min_input": 15649,
+      "max_input": 16256,
+      "input_tokens": 1590987,
+      "max_new_tokens": 128,
+      "sha256": "387cebe0e14696cc41c4db760e43e777a24f6a4a0809c4b7416f79ff48b5cced"
+    },
+    "16384/vt": {
+      "count": 100,
+      "min_input": 16095,
+      "max_input": 16354,
+      "input_tokens": 1634235,
+      "max_new_tokens": 30,
+      "sha256": "a6b90b72bebfc56328f54c952581816132d6fd50adbad83b217efd871d4b71b9"
+    },
+    "16384/cwe": {
+      "count": 100,
+      "min_input": 15871,
+      "max_input": 16259,
+      "input_tokens": 1612983,
+      "max_new_tokens": 120,
+      "sha256": "1bed3c085c6002e6b84bee146adf832d68c46aee4ece7113e2e6d997f364e0a0"
+    },
+    "16384/fwe": {
+      "count": 100,
+      "min_input": 12590,
+      "max_input": 16319,
+      "input_tokens": 1519207,
+      "max_new_tokens": 50,
+      "sha256": "8155d4afcf5dad1c7457e18a908a7d1431ea3e693a6251e9564de6eff1ab55d4"
+    },
+    "16384/qa_1": {
+      "count": 100,
+      "min_input": 14715,
+      "max_input": 16335,
+      "input_tokens": 1581944,
+      "max_new_tokens": 32,
+      "sha256": "ce505adc8ea98776ec4a32fc298450c7586f1b25200c30a614ead3ad5dfa08eb"
+    },
+    "16384/qa_2": {
+      "count": 100,
+      "min_input": 14390,
+      "max_input": 16349,
+      "input_tokens": 1586675,
+      "max_new_tokens": 32,
+      "sha256": "0ba31b23ab59c4d6cf0dff5077fc18fc0dfa3aaa1d8c379dfeb0b604fbd92675"
+    }
+  }
+}

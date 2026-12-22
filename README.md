@@ -226,10 +226,20 @@ uv run --locked --no-dev --extra benchmarks python scripts/prepare_benchmarks.py
 - [数据来源与校验值](scripts/benchmark_sources.json)固定全部原始文件。脚本在 `raw/` 下校验 GSM8K、HumanEval+、MBPP+ 和 RULER 的原始数据。后续可用 `--offline` 读取已有缓存，`--tokenizer-json` 可指定训练版本分词器。
 - [RULER v1](https://github.com/NVIDIA/RULER/tree/db43f92ff634bbce1c33d1fb15858aec4bba509a/scripts) 使用原始 Base 模板及答案前缀，按 SmolLM2 分词器计长。生成器从已校验的临时副本运行。英文词表直接按 LFS 摘要校验，作文背景使用官方拼接顺序中排在最前的 49 个文本文件，足以覆盖 16K。QA 超长时逐篇减少干扰文档，保留原问题与支持文档。
 - 每档生成 13 项任务，输出到 `ruler/<长度>/<任务>/test.jsonl`。清单 `ruler/manifest.json` 记录生成参数、样本数、长度范围和文件摘要。长度上限含各任务的生成预算。样本和权重均不入库。
+- GSM8K 训练集和测试集分别有 7,473 和 1,319 题，HumanEval+ v0.1.10 有 164 题，MBPP+ v0.2.0 有 378 题。此步骤只准备并校验这些数据。后续代码评测使用单独的 EvalPlus 镜像，RULER 不依赖 Docker。
+
+要同时准备后续代码评测的依赖，可以预取固定版本的镜像。此命令不执行模型生成的代码。
+
+```bash
+docker pull ganler/evalplus@sha256:26b118098bef281fe8dfe999bf05f1d5b45374b4e6c00161ec0f30592aef4740
+```
 
 ## RULER 长上下文评测
 
+先按[数据准备步骤](#准备评测数据)生成测试集。使用已有数据时，只需设置 `BENCH` 并确认检查点路径。参见 [HySparse2 305M 的 2K 至 16K 实测报告](docs/HySparse2/evaluation/ruler.md)。
+
 ```bash
+export BENCH="$DATA_DIR/benchmarks/hysparse2-v1"
 export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
 uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
   scripts/evaluate_ruler.py --adapter hysparse2 --device cuda --precision bf16 \
@@ -240,6 +250,14 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
 [通用生成接口](evaluation/generation.py)按批预填充 KV，变长输入在各自行的提示结束后才开始贪心生成，支持 EOS、停止序列及逐样本生成上限。RULER 只用 EOS 和任务长度上限。输入不包含参考答案字段，评分只读取模型新生成的文本。
 
 [评测脚本](scripts/evaluate_ruler.py)默认覆盖清单中的全部长度，可用 `--lengths` 选取子集。每卡按批原子保存结果。中断后保持代码、数据、权重和参数一致，使用相同输出目录并追加 `--resume`。各长度目录下有逐卡进度、逐题预测和分任务汇总。总表为 `results.json`，事件日志为 `metrics.jsonl`。QA 匹配任一参考答案即得分，其他任务按命中的目标比例计分，最终报告 13 项任务的算术平均分。
+
+[离线分析脚本](scripts/analyze_ruler.py)用 CPU 校验测试集、预测和汇总得分，按训练序列长度筛选远距离检索题，并统计每道多目标检索题找到了几个答案。分析其他运行时，将 `--run-dir` 指向含 `results.json` 和各长度预测文件的目录。
+
+```bash
+UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks" \
+  uv run --locked --offline --no-dev --extra benchmarks python scripts/analyze_ruler.py \
+  --data-dir "$BENCH/ruler" --run-dir runs/ruler-hysparse2-305m
+```
 
 ## 开发检查
 
