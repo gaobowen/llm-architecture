@@ -8,7 +8,11 @@
 
 [前 100 步对照报告](first-100.md) · [四项训练曲线](first-100.png) · [逐步指标 CSV](first-100.csv) · [汇总 JSON](first-100.json)
 
-第 100 步时，Loom 记录到的训练分配显存峰值低 5.70%，8 卡吞吐低 1.77%，验证损失高 0.1847。该结果处于预热期。后续指标由训练机定期写入运行目录的 `train/comparison.csv` 和 `train/comparison.json`，仓库内的报告固定为前 100 步快照。
+第 100 步时，Loom 记录到的训练分配显存峰值低 5.70%，8 卡吞吐低 1.77%，验证损失高 0.1847。训练机定期将后续指标写入运行目录的 `train/comparison.csv` 和 `train/comparison.json`。
+
+[第 301、401 步梯度分析](gradients.md) · [逐层曲线](gradients.png) · [分层 CSV](gradient-layers.csv) · [分参数 CSV](gradient-parameters.csv) · [汇总 JSON](gradient-summary.json)
+
+两次完整批次重放中，嵌入写地址的 128 个偏置分别占梯度平方和的 95.90% 和 90.80%。这组参数已使用 AdamW。第 400 步验证损失为 4.8210，比基线低 0.1762。训练仍在预热期，本次诊断保留原训练配置。
 
 ## 参数如何对齐
 

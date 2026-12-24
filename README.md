@@ -189,6 +189,21 @@ nohup bash HySparse2-Loom/train.sh "$RUN" >"$RUN.out" 2>&1 </dev/null &
 - 每分钟自动更新 `$RUN/train/comparison.json` 和 `comparison.csv`，退出时再更新一次。两组数据、步数预算、学习率、批次、优化器、验证设置必须对齐。损失取最近至多 100 步均值，吞吐取起点到当前步的总目标数除以训练循环总时间，峰值显存取所有卡和所有已记录步骤的最大值。验证差值为 Loom 减基线，只有同一步均有验证结果时才计算。
 - 重算对比可执行 `python3 HySparse2-Loom/compare.py --baseline "$BASELINE" --run "$RUN/train"`。对已保存的 Loom 检查点做 PPL、MQAR、RULER 或似然评测时，使用 `--adapter hysparse2-loom --checkpoint "$RUN/train/latest.pt"` 并指定新的评测输出目录。
 
+### 从 Loom 检查点重放梯度
+
+用 [gradients.py](HySparse2-Loom/gradients.py) 在 CPU 上重放检查点之后的第一步。以下命令沿用上面的训练环境，先用硬链接保留当前检查点，再用独立进程做前向和反向。训练脚本通过原子替换更新 `latest.pt`，因此同一文件系统内的链接始终指向取样时的版本。
+
+```bash
+OUT=$(mktemp -d "$RUN/gradients.XXXXXX")
+ln "$RUN/train/latest.pt" "$OUT/checkpoint.pt"
+CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 \
+  nice -n 15 uv run --locked --extra cu126 torchrun --standalone --nproc-per-node=4 \
+  HySparse2-Loom/gradients.py --checkpoint "$OUT/checkpoint.pt" \
+  --data-dir "$DATA_DIR/processed/smollm2" --masked-cpu --output "$OUT/gradients.json"
+```
+
+重放会校验数据清单、汇总完整全局批次的梯度，输出分层、分参数及读写端口统计。它不更新模型或优化器。保留一个旧检查点约需 2.5 GiB，CPU 和内存占用也可能影响同机训练吞吐。可用 `--sequences 1` 做单序列试跑，或用 `--data-step N` 指定其他数据批次。只有完整重放紧随检查点的原批次，才能直接核对训练日志。见[第 301、401 步梯度分析](docs/HySparse2-Loom/gradients.md)。
+
 ## 评测完整验证集和分领域 PPL
 
 HySparse2 305M 最终检查点在 156,064,037 个验证目标上的 PPL 为 **9.1314**。详见[分领域评测报告](docs/HySparse2/evaluation/perplexity.md)和[原始结果 JSON](docs/HySparse2/evaluation/perplexity.json)。
