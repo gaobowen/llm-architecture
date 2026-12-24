@@ -152,18 +152,23 @@ def test_budget_and_manifest_checks(data_dir):
         Corpus.open(data_dir)
 
 
-def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch):
+@pytest.mark.parametrize("architecture", ["hysparse2", "hysparse2-loom"])
+def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, architecture):
     # Keep the full stack of attention types, but avoid large checkpoints in CI.
+    config_cls, _ = train.ARCHITECTURES[architecture]
     cfg = replace(
-        HySparse2Config.tiny(vocab_size=97),
+        config_cls.tiny(vocab_size=97),
+        rope_dim=8,
         hidden_size=32,
         intermediate_size=64,
         num_heads=2,
         head_dim=16,
         sparse_layers_per_block=1,
     )
-    monkeypatch.setattr(HySparse2Config, "tiny", staticmethod(lambda: cfg))
+    monkeypatch.setattr(config_cls, "tiny", staticmethod(lambda: cfg))
     args = [
+        "--architecture",
+        architecture,
         "--tiny",
         "--device",
         "cpu",

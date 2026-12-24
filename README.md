@@ -1,8 +1,8 @@
 # llm-architecture
 
-对比稠密 HySparse2 与全注意力 Transformer。两个模型使用同一份分词结果、文档顺序和验证集。
+在相同训练预算下比较语言模型架构。当前实验对比 HySparse2 的四路 mHC 与 Loom 双流连接，后续还计划加入全注意力 Transformer。各组使用同一份分词结果、文档顺序和验证集。
 
-各架构的设计与实验记录按目录整理，见 [HySparse2 文档索引](docs/HySparse2/README.md)。
+各架构的设计与实验记录按目录整理，见 [HySparse2](docs/HySparse2/README.md) 和 [HySparse2-Loom](docs/HySparse2-Loom/README.md)。
 
 ## 用 uv 准备环境
 
@@ -169,6 +169,25 @@ uv run --locked --offline --extra cu126 torchrun \
 ```
 
 每次验证使用同一段 196,608 个目标 token。训练日志自带每卡 PyTorch 分配峰值。如需复测整卡占用，在另一终端同步运行 `nvidia-smi --query-gpu=timestamp,index,memory.used,utilization.gpu,power.draw --format=csv,noheader,nounits -lms 1000`，将输出保存到独立的 CSV 文件。
+
+## 训练 HySparse2-Loom
+
+[HySparse2-Loom](HySparse2-Loom/) 将原架构的 mHC 换成向量残差与逐 token 矩阵记忆，参数量 305,365,630。参见[架构、实验设置和对比记录](docs/HySparse2-Loom/README.md)。可在本地用 `uv run --locked --extra cpu python -m HySparse2-Loom` 检查规格，加 `--tiny --verbose` 查看小模型。
+
+以下命令在仓库根目录执行。使用与基线相同的 `DATA_DIR`、CUDA 环境和 8 张 GPU。基线目录须有 `config.json` 和每步记录的 `metrics.jsonl`。新实验使用独立的输出目录。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126"
+export BASELINE="runs/hysparse2-305m-full"
+export RUN="runs/hysparse2-loom-305m-full"
+mkdir -p runs
+nohup bash HySparse2-Loom/train.sh "$RUN" >"$RUN.out" 2>&1 </dev/null &
+```
+
+- [启动脚本](HySparse2-Loom/train.sh)使用 `scripts/train.py --architecture hysparse2-loom` 训练 67,857 步。默认按每卡 4 条、累积 3 次运行。需要短测时，使用上面 HySparse2 全量命令，增加 `--architecture hysparse2-loom --stop-after 5` 并改用新的输出目录。Loom 不接受额外的 `--residual-mode`。
+- `$RUN/launcher.log` 记录训练输出，`gpu.csv` 每秒采样各卡占用、利用率、功耗和温度。配置、逐步指标和原子更新的最新检查点分别位于 `$RUN/train/{config.json,metrics.jsonl,latest.pt}`。运行目录还保存提交、PID、起止时间和退出码。中断后确认原进程已退出，保留原来的目录和配置，在启动命令的 `"$RUN"` 后加 `--resume`。
+- 每分钟自动更新 `$RUN/train/comparison.json` 和 `comparison.csv`，退出时再更新一次。两组数据、步数预算、学习率、批次、优化器、验证设置必须对齐。损失取最近至多 100 步均值，吞吐取起点到当前步的总目标数除以训练循环总时间，峰值显存取所有卡和所有已记录步骤的最大值。验证差值为 Loom 减基线，只有同一步均有验证结果时才计算。
+- 重算对比可执行 `python3 HySparse2-Loom/compare.py --baseline "$BASELINE" --run "$RUN/train"`。对已保存的 Loom 检查点做 PPL、MQAR、RULER 或似然评测时，使用 `--adapter hysparse2-loom --checkpoint "$RUN/train/latest.pt"` 并指定新的评测输出目录。
 
 ## 评测完整验证集和分领域 PPL
 
