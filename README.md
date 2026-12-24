@@ -204,6 +204,21 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 \
 
 重放会校验数据清单、汇总完整全局批次的梯度，输出分层、分参数及读写端口统计。它不更新模型或优化器。保留一个旧检查点约需 2.5 GiB，CPU 和内存占用也可能影响同机训练吞吐。可用 `--sequences 1` 做单序列试跑，或用 `--data-step N` 指定其他数据批次。只有完整重放紧随检查点的原批次，才能直接核对训练日志。见[第 301、401 步梯度分析](docs/HySparse2-Loom/gradients.md)。
 
+### 将嵌入写地址偏置固定为零
+
+[bias_ablation.py](HySparse2-Loom/bias_ablation.py) 在独立进程里从每个检查点恢复两份模型和优化器状态，依次运行原配置与 `embed_write.up.bias` 固定为零的配置。每组先评测原验证切片，再按原 WSD 和数据顺序更新。脚本只在新目录写入 `metrics.jsonl`，不会保存权重或续写正式训练日志。
+
+以下示例需要与训练相同的 8 张空闲 GPU 和 CUDA 环境。`SNAPSHOTS` 指向事先保留检查点的目录。`--steps` 只影响最后一个检查点，之前的每组均运行一步。只有单个检查点时也可直接传入其路径。
+
+```bash
+OMP_NUM_THREADS=2 uv run --locked --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  HySparse2-Loom/bias_ablation.py --data-dir "$DATA_DIR/processed/smollm2" \
+  --checkpoints "$SNAPSHOTS/loom-300.pt" "$SNAPSHOTS/loom-400.pt" "$SNAPSHOTS/loom-500.pt" \
+  --steps 20 --output runs/loom-bias-comparison
+```
+
+参见[三个检查点的配对结果与 20 步训练曲线](docs/HySparse2-Loom/bias-ablation.md)。
+
 ## 评测完整验证集和分领域 PPL
 
 HySparse2 305M 最终检查点在 156,064,037 个验证目标上的 PPL 为 **9.1314**。详见[分领域评测报告](docs/HySparse2/evaluation/perplexity.md)和[原始结果 JSON](docs/HySparse2/evaluation/perplexity.json)。
