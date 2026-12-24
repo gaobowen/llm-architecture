@@ -156,3 +156,65 @@ def test_checkpoint_adapter(model, tmp_path):
     b, idx2 = adapter.mqar(x, 6, cached=False)
     torch.testing.assert_close(a, b, atol=2e-5, rtol=2e-5)
     assert torch.equal(idx, idx2)
+
+
+def test_matched_training_logs_and_resume(tmp_path):
+    import json
+
+    compare = import_module("HySparse2-Loom.compare").compare
+    base, run = tmp_path / "baseline", tmp_path / "candidate"
+    config = dict.fromkeys(
+        [
+            "layout",
+            "eval_batches",
+            "seed",
+            "precision",
+            "device",
+            "muon",
+            "adamw",
+            "grad_clip",
+            "git",
+        ],
+        1,
+    )
+    config.update(
+        tokens_per_step=10,
+        wsd={"total_steps": 2},
+        model={"hidden_size": 64},
+        manifest_sha256="same",
+    )
+    for out in (base, run):
+        out.mkdir()
+        if out == run:
+            config["architecture"] = "hysparse2-loom"
+        (out / "config.json").write_text(json.dumps(config))
+        events = [
+            {
+                "event": "train",
+                "step": i,
+                "tokens": i * 10,
+                "loss": 1.0 / i,
+                "lr": 0.001,
+                "tokens_per_second": i * 10,
+                "max_peak_bytes": i * 2**30,
+            }
+            for i in (1, 2)
+        ]
+        events.append({"event": "validation", "step": 2, "val_loss": 1.0})
+        if out == run:
+            events.extend(
+                [
+                    {"event": "resume", "step": 1},
+                    dict(events[1], loss=0.25),
+                    {"event": "validation", "step": 2, "val_loss": 0.9},
+                ]
+            )
+        (out / "metrics.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+    summary, rows = compare(base, run)
+    assert summary["latest_validation"]["val_loss_delta"] == pytest.approx(-0.1)
+    assert rows[-1]["loom_loss"] == 0.625
+    assert rows[-1]["loom_tokens_s"] == pytest.approx(20 / 1.5)
+    assert rows[-1]["loom_peak_gib"] == 2
+    (run / "config.json").write_text(json.dumps(dict(config, manifest_sha256="other")))
+    with pytest.raises(ValueError, match="manifest_sha256"):
+        compare(base, run)
