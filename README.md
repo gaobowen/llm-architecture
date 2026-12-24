@@ -189,6 +189,22 @@ nohup bash HySparse2-Loom/train.sh "$RUN" >"$RUN.out" 2>&1 </dev/null &
 - 每分钟自动更新 `$RUN/train/comparison.json` 和 `comparison.csv`，退出时再更新一次。两组数据、步数预算、学习率、批次、优化器、验证设置必须对齐。损失取最近至多 100 步均值，吞吐取起点到当前步的总目标数除以训练循环总时间，峰值显存取所有卡和所有已记录步骤的最大值。验证差值为 Loom 减基线，只有同一步均有验证结果时才计算。
 - 重算对比可执行 `python3 HySparse2-Loom/compare.py --baseline "$BASELINE" --run "$RUN/train"`。对已保存的 Loom 检查点做 PPL、MQAR、RULER 或似然评测时，使用 `--adapter hysparse2-loom --checkpoint "$RUN/train/latest.pt"` 并指定新的评测输出目录。
 
+### 从头验证嵌入写地址输入归一化
+
+`--loom-embed-address-norm` 仅在初始记忆的地址投影前对词向量做无可学习参数的 RMSNorm，保留写入偏置、门控、内容和向量残差的原始路径。该选项默认关闭。以下命令沿用上节的 `DATA_DIR`、`BASELINE` 和 CUDA 环境，在独立目录从头训练 500 步。
+
+```bash
+RUN=runs/hysparse2-loom-305m-address-norm-500
+nohup bash HySparse2-Loom/train.sh "$RUN" --loom-embed-address-norm --stop-after 500 \
+  >"$RUN.out" 2>&1 </dev/null &
+```
+
+`--stop-after 500` 只设置本次停止位置，原 67,857 步的 WSD 计划及 1,357 步预热保持不变。检查点将开关记在 `model.embed_address_norm` 中。若从该检查点继续训练，需保留归一化参数、加上 `--resume` 并移除或增大停止步数。旧版 Loom 检查点仍用原命令恢复。
+
+Loom 的每条训练记录还包含嵌入写地址偏置的裁剪前梯度范数 `embed_address_bias_grad_norm`，以及它在全局梯度平方和中的占比 `embed_address_bias_fraction`。两项都取当前日志步的全局梯度。跨步平均训练损失的口径保持不变。
+
+[500 步实验报告和训练曲线](docs/HySparse2-Loom/address-norm-500.md)记录了与原 Loom 和 mHC 的配对结果、额外验证片段及梯度重放数据。
+
 ### 从 Loom 检查点重放梯度
 
 用 [gradients.py](HySparse2-Loom/gradients.py) 在 CPU 上重放检查点之后的第一步。以下命令沿用上面的训练环境，先用硬链接保留当前检查点，再用独立进程做前向和反向。训练脚本通过原子替换更新 `latest.pt`，因此同一文件系统内的链接始终指向取样时的版本。
