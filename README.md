@@ -205,6 +205,26 @@ BASELINE=runs/hysparse2-loom-305m-full/train nohup bash HySparse2-Loom/train.sh 
 
 参见[500 步单独裁剪对照实验](docs/HySparse2-Loom/bias-clip-500.md)，包含验证损失、裁剪前后的梯度范数与分组缩放系数。
 
+#### 从各自的第 500 步检查点续训到第 2,000 步
+
+确认两份源运行均已停止，且最新检查点和日志均停在第 500 步。在仓库根目录沿用上面的 `DATA_DIR` 和 CUDA 环境，复制各自的训练状态到新目录，再依次使用全部 8 张卡。以下命令保留源检查点，并在目标目录已存在时退出。
+
+```bash
+(
+  set -euo pipefail
+  original=runs/hysparse2-loom-305m-global-2000
+  clipped=runs/hysparse2-loom-305m-bias-clip-2000
+  mkdir "$original" "$clipped"
+  mkdir "$original/train" "$clipped/train"
+  cp runs/hysparse2-loom-305m-full/train/{latest.pt,config.json,metrics.jsonl} "$original/train/"
+  cp runs/hysparse2-loom-305m-bias-clip-500/train/{latest.pt,config.json,metrics.jsonl} "$clipped/train/"
+  BASELINE=runs/hysparse2-305m-full bash HySparse2-Loom/train.sh "$original" --resume --stop-after 2000
+  BASELINE="$original/train" bash HySparse2-Loom/train.sh "$clipped" --resume --loom-embed-bias-clip 1.0 --stop-after 2000
+)
+```
+
+`--stop-after 2000` 指定累计停止步数。两组都沿用原 67,857 步的 WSD 计划，第 1,357 步达到峰值学习率。见[预热结束后的对比](docs/HySparse2-Loom/bias-clip-2000.md)。
+
 ### 从头验证嵌入写地址输入归一化
 
 `--loom-embed-address-norm` 仅在初始记忆的地址投影前对词向量做无可学习参数的 RMSNorm，保留写入偏置、门控、内容和向量残差的原始路径。该选项默认关闭。以下命令沿用上节的 `DATA_DIR`、`BASELINE` 和 CUDA 环境，在独立目录从头训练 500 步。
