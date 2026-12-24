@@ -259,9 +259,31 @@ UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks" \
   --data-dir "$BENCH/ruler" --run-dir runs/ruler-hysparse2-305m
 ```
 
-## GSM8K 和 EvalPlus 评测
+## PG-19 和选择题似然评测
 
-[HySparse2 305M 实测报告](docs/HySparse2/evaluation/math-code.md)记录了数学与代码得分、评分器校验及缩进对照。
+使用与训练相同的 SmolLM2 分词器。数据准备只需要项目基础依赖，GPU 推理使用已有的 cu126 环境。[数据版本与校验值](scripts/likelihood_sources.json)固定了 PG-19 测试集及官方书目、HellaSwag、PIQA、ARC-Easy 和 WinoGrande 的文件。使用新的输出目录，脚本会保留原始文件并在校验后生成 `prepared/manifest.json`。
+
+```bash
+export LL_BENCH="$DATA_DIR/benchmarks/likelihood-v1"
+export UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks"
+uv sync --locked --no-dev --extra benchmarks
+uv run --locked --no-dev --extra benchmarks python scripts/prepare_likelihood.py \
+  --output-dir "$LL_BENCH"
+
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  scripts/evaluate_likelihood.py --adapter hysparse2 --device cuda --precision bf16 \
+  --checkpoint runs/hysparse2-305m-full/latest.pt --data-dir "$LL_BENCH/prepared" \
+  --lengths 2048 4096 8192 16384 --stride 1024 --batch-size 64 --pg-batch-size 4 \
+  --output-dir runs/likelihood-hysparse2-305m
+```
+
+- 已有 `raw/` 缓存时，可给数据脚本追加 `--offline --tokenizer-json "$BENCH/ruler/tokenizer.json"`。准备脚本按官方书目核对 PG-19 的顺序与词数，逐本分词。选择题联合编码上下文及续写，并校验分词边界。
+- 通过 `--tasks pg19 hellaswag piqa arc_easy winogrande` 选择一项或多项，默认全部执行。PG-19 每本书用一个 EOS 起始，按固定步长滑动，历史只预填充 KV，各目标只计一次。汇总同一总负对数似然，分别按 token 数和官方词数换算 PPL。
+- 选择题使用零样本模板，按各选项续写的条件对数似然之和选答案，同时报告按选项字符数归一化的结果。WinoGrande 将选项填入空格后比较相同后缀，只报告原始准确率。`--batch-size` 以每卡选项数计，`--pg-batch-size` 以每卡窗口数计。
+- `results.json` 保存汇总、分卡统计和摘要，`metrics.jsonl` 记录进度。各任务的 `predictions.jsonl` 保存逐题得分或逐窗口负对数似然。中断后可用相同参数追加 `--resume`，校验配置并复用已完成的批次。
+
+## GSM8K 和 EvalPlus 评测
 
 先[准备评测数据](#准备评测数据)及固定摘要的 EvalPlus 镜像。用同一份 Base 检查点和分词器生成答案。可用 `--tasks` 选择任务子集。以下命令先生成代码，便于在数学评测期间单独启动 CPU 测试。
 

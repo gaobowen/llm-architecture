@@ -31,6 +31,12 @@ class HySparse2Adapter:
     def __call__(self, inputs: torch.Tensor) -> torch.Tensor:
         return self.model(inputs).logits
 
+    def scoring_logits(self, inputs, prefix, positions):
+        """Prefill unscored history and project only positions with a target."""
+        cache = self.prefill(inputs[:, :prefix]) if prefix else None
+        hidden, _ = self.model.model(inputs[:, prefix:], cache=cache)
+        return self.model.lm_head(hidden[positions])
+
     @torch.inference_mode()
     def mqar(
         self, inputs: torch.Tensor, suffix: int, *, cached: bool = False
