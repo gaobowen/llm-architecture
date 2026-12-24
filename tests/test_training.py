@@ -214,3 +214,70 @@ def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, archi
         assert actual[key]["param_groups"][0]["lr"] == pytest.approx(1e-4)
         assert expected[key]["param_groups"] == actual[key]["param_groups"]
         torch.testing.assert_close(expected[key]["state"], actual[key]["state"], rtol=0, atol=0)
+
+
+def test_loom_zero_bias_ablation_is_isolated(data_dir, tmp_path, monkeypatch):
+    from importlib import import_module
+
+    ablation = import_module("HySparse2-Loom.bias_ablation")
+    cfg, _ = train.ARCHITECTURES["hysparse2-loom"]
+    tiny = replace(
+        cfg.tiny(vocab_size=97),
+        rope_dim=8,
+        hidden_size=32,
+        intermediate_size=64,
+        num_heads=2,
+        head_dim=16,
+        sparse_layers_per_block=1,
+    )
+    monkeypatch.setattr(cfg, "tiny", staticmethod(lambda: tiny))
+    run = tmp_path / "run"
+    train.main(
+        [
+            "--architecture",
+            "hysparse2-loom",
+            "--tiny",
+            "--device",
+            "cpu",
+            "--data-dir",
+            str(data_dir),
+            "--output-dir",
+            str(run),
+            "--steps",
+            "4",
+            "--stop-after",
+            "2",
+            "--seq-len",
+            "32",
+            "--grad-accum",
+            "2",
+            "--eval-batches",
+            "1",
+            "--warmup-steps",
+            "2",
+            "--decay-steps",
+            "1",
+        ]
+    )
+    before = {p.name: p.read_bytes() for p in run.iterdir()}
+    output = tmp_path / "diagnosis"
+    ablation.experiment([run / "latest.pt"], data_dir, output, 2, torch.device("cpu"), 0, 1)
+    assert before == {p.name: p.read_bytes() for p in run.iterdir()}
+    records = [json.loads(x) for x in (output / "metrics.jsonl").read_text().splitlines()]
+    updates = [r for r in records if r["event"] == "train"]
+    assert [(r["arm"], r["step"]) for r in updates] == [
+        ("control", 3),
+        ("control", 4),
+        ("zero", 3),
+        ("zero", 4),
+    ]
+    for control, zero in zip(updates[:2], updates[2:], strict=True):
+        assert zero["lr"] == control["lr"]
+        assert control["bias_grad_norm"] > 0 and control["bias_l2_after_step"] > 0
+        assert zero["bias_grad_norm"] == zero["bias_l2_after_step"] == 0
+        assert zero["other_norm"] == pytest.approx(zero["grad_norm"], rel=2e-5)
+    baseline = json.loads((run / "metrics.jsonl").read_text().splitlines()[-2])
+    assert baseline["event"] == "validation"
+    assert records[1]["val_loss"] == pytest.approx(baseline["val_loss"])
+    with pytest.raises(FileExistsError):
+        ablation.experiment([run / "latest.pt"], data_dir, run, 2, torch.device("cpu"), 0, 1)
