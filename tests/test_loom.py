@@ -1,0 +1,158 @@
+"""Loom-specific math, causality, native checkpoints and HySparse2 sharing."""
+
+from dataclasses import asdict, replace
+from importlib import import_module
+
+import pytest
+
+torch = pytest.importorskip("torch")
+
+from evaluation.adapters import ADAPTERS
+from HySparse2.optim import build_optimizers
+from scripts import train
+from scripts.architectures import ARCHITECTURES
+
+LoomConfig, LoomForCausalLM = ARCHITECTURES["hysparse2-loom"]
+ports = import_module("HySparse2-Loom.ports")
+
+
+@pytest.fixture()
+def model():
+    torch.manual_seed(7)
+    cfg = replace(
+        LoomConfig.tiny(vocab_size=59),
+        hidden_size=64,
+        head_dim=16,
+        rope_dim=8,
+        window_size=4,
+        top_k=5,
+        query_chunk_size=6,
+        key_chunk_size=8,
+        intermediate_size=112,
+        memory_intermediate_size=48,
+        last_intermediate_size=160,
+    )
+    return LoomForCausalLM(cfg)
+
+
+def test_nominal_budget_and_dimensions():
+    with torch.device("meta"):
+        cfg = LoomConfig()
+        model = LoomForCausalLM(cfg)
+    assert sum(p.numel() for p in model.parameters()) == 305_365_630
+    assert (cfg.num_layers, cfg.window_size, cfg.top_k, cfg.memory_slots, cfg.port_width) == (
+        23,
+        128,
+        1024,
+        16,
+        64,
+    )
+    assert not model.model.cross_decoder[-1].sparse_layers[-1].write
+    assert model.lm_head.weight is model.model.embed_tokens.weight
+    with pytest.raises(ValueError):
+        replace(cfg, residual_mode="mhc")
+    with pytest.raises(SystemExit):
+        train.parse_args(
+            [
+                "--architecture",
+                "hysparse2-loom",
+                "--residual-mode",
+                "mhc",
+                "--output-dir",
+                "run",
+                "--data-dir",
+                "d",
+            ]
+        )
+
+
+def test_shift_read_write_reference(model):
+    cfg = model.config
+    x = torch.randn(2, 3, cfg.hidden_size)
+    m = torch.randn(2, 3, cfg.memory_slots, cfg.head_dim)
+    layer = model.model.self_decoder[0]
+    mixed = layer.shift(x, m, None)
+    expected = (m + m[:, [0, 0, 1]]) / 2
+    expected = expected / (expected.square().mean((-2, -1), keepdim=True) + cfg.norm_eps).sqrt()
+    torch.testing.assert_close(mixed, expected)
+    r = layer.read
+    q, bypass, (k, v) = r(x, mixed)
+    packed = r.up(torch.nn.functional.gelu(r.down(x), approximate="tanh")).unflatten(
+        -1, (r.count, r.slots)
+    )
+    dyn = packed / (packed.square().mean(-1, keepdim=True) + 1e-4).sqrt()
+    values = torch.einsum("btns,btsd->btnd", dyn * 0.005 + r.static, mixed)
+    torch.testing.assert_close(torch.cat((q, bypass, k.unsqueeze(-2), v.unsqueeze(-2)), -2), values)
+    assert torch.count_nonzero(r.static[:-1]) == 0 and torch.count_nonzero(r.static[-1]) > 0
+    w = layer.attn_write
+    keys = w.up(torch.nn.functional.gelu(w.down(x), approximate="tanh")).unflatten(
+        -1, (w.heads, w.slots)
+    )
+    keys = keys / (keys.square().mean(-1, keepdim=True) + cfg.norm_eps).sqrt()
+    torch.testing.assert_close(w(x, q), torch.einsum("btns,btnd->btsd", keys, q * 0.1))
+
+
+@torch.no_grad()
+def test_causality_prefill_and_shared_indices(model):
+    model.eval()
+    x = torch.randint(0, 59, (2, 24))
+    seen = []
+    hooks = [
+        layer.register_forward_pre_hook(
+            lambda mod, args, kwargs: seen.append((kwargs["kv"], kwargs["indices"])),
+            with_kwargs=True,
+        )
+        for layer in model.model.cross_decoder[0].sparse_layers
+    ]
+    logits = model(x).logits
+    for hook in hooks:
+        hook.remove()
+    assert len(seen) == 2 and seen[0][0] is seen[1][0] and seen[0][1] is seen[1][1]
+    assert seen[0][1].shape == (2, 24, 9) and seen[0][0][0].shape == (2, 24, 16)
+    changed = x.clone()
+    changed[:, 12:] = (changed[:, 12:] + 3) % 59
+    torch.testing.assert_close(logits[:, :12], model(changed).logits[:, :12])
+    cache = model.prefill(x[:, :5])
+    cache = model.prefill(x[:, 5:13], cache)
+    assert len(cache.previous) == model.config.num_layers
+    assert all(t.shape == (2, 1, 8, 16) for t in cache.previous)
+    assert cache.length == 13 and cache.self_kv[0][0].size(1) == 4
+    for lo, hi in ((13, 19), (19, 20), (20, 24)):
+        result = model(x[:, lo:hi], cache=cache, use_cache=True)
+        torch.testing.assert_close(logits[:, lo:hi], result.logits, atol=2e-5, rtol=2e-5)
+        cache = result.cache
+
+
+@pytest.mark.parametrize("bf16", [True, False])
+def test_backward_optimizer(model, bf16):
+    x = torch.randint(0, 59, (2, 17))
+    muon, adamw = build_optimizers(model)
+    with torch.autocast("cpu", dtype=torch.bfloat16, enabled=bf16):
+        result = model(x, labels=x)
+    result.loss.backward()
+    assert all(p.grad is not None and p.grad.isfinite().all() for p in model.parameters())
+    assert model.model.embed_write.up.weight.grad.norm() > 0
+    assert model.model.cross_decoder[0].anchor.bridge.static.grad.norm() > 0
+    muon.step()
+    adamw.step()
+    assert all(p.isfinite().all() for p in model.parameters())
+
+
+def test_checkpoint_adapter(model, tmp_path):
+    file = tmp_path / "model.pt"
+    config = {
+        "model": asdict(model.config),
+        "architecture": "hysparse2-loom",
+        "manifest_sha256": "test",
+        "layout": {"seq_len": 16, "batch_size": 2, "world_size": 1},
+        "eval_batches": 1,
+    }
+    torch.save({"step": 5, "model": model.state_dict(), "config": config}, file)
+    with pytest.raises(ValueError, match="architecture"):
+        ADAPTERS["hysparse2"](file, torch.device("cpu"))
+    adapter = ADAPTERS["hysparse2-loom"](file, torch.device("cpu"))
+    x = torch.randint(0, 59, (1, 23))
+    a, idx = adapter.mqar(x, 6, cached=True)
+    b, idx2 = adapter.mqar(x, 6, cached=False)
+    torch.testing.assert_close(a, b, atol=2e-5, rtol=2e-5)
+    assert torch.equal(idx, idx2)

@@ -5,10 +5,12 @@ from pathlib import Path
 
 import torch
 
-from HySparse2 import HySparse2Config, HySparse2ForCausalLM
+from scripts.architectures import ARCHITECTURES
 
 
 class HySparse2Adapter:
+    architecture = "hysparse2"
+
     def __init__(self, checkpoint: Path, device: torch.device):
         state = torch.load(checkpoint, map_location="cpu", mmap=True, weights_only=True)
         config = state["config"]
@@ -19,9 +21,12 @@ class HySparse2Adapter:
         self.prefix_tokens = (
             self.seq_len * self.batch_size * config["layout"]["world_size"] * config["eval_batches"]
         )
-        cfg = HySparse2Config(**config["model"])
+        if config.get("architecture", "hysparse2") != self.architecture:
+            raise ValueError("Checkpoint architecture does not match --adapter")
+        config_cls, model_cls = ARCHITECTURES[self.architecture]
+        cfg = config_cls(**config["model"])
         with torch.device("meta"):
-            model = HySparse2ForCausalLM(cfg)
+            model = model_cls(cfg)
         model.load_state_dict(state["model"], strict=True, assign=True)
         # assign=True creates distinct Parameter objects even for tied weights.
         if cfg.tie_word_embeddings:
@@ -69,3 +74,7 @@ class HySparse2Adapter:
     def decode(self, inputs, cache):
         result = self.model(inputs, cache=cache, use_cache=True, last_token_only=True)
         return result.logits[:, -1], result.cache
+
+
+class LoomAdapter(HySparse2Adapter):
+    architecture = "hysparse2-loom"

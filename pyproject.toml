@@ -54,4 +54,5 @@ url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [tool.ruff.lint.per-file-ignores]
+"HySparse2-Loom/__init__.py" = ["N999"]  # Architecture names are loaded via importlib.
 "HySparse2/__*.py" = ["N999"]  # Keep the model directory's published name.

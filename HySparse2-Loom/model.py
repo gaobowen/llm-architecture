@@ -1,0 +1,227 @@
+"""HySparse2 attention with a Loom vector stream and per-token matrix memory."""
+
+import math
+from dataclasses import dataclass, replace
+from typing import Literal
+
+import torch
+from torch import Tensor, nn
+
+from HySparse2 import HySparse2Cache, HySparse2Config, HySparse2ForCausalLM
+from HySparse2.attention import (
+    full_attention,
+    partial_rope,
+    select_indices,
+    selected_attention,
+    window_indices,
+)
+from HySparse2.model import SwiGLU, _append
+
+from .ports import Read, Shift, Write, initialize, unit
+
+
+@dataclass(frozen=True)
+class LoomConfig(HySparse2Config):
+    # One ordinary vector residual path. Loom supplies the second, matrix path.
+    residual_mode: Literal["standard"] = "standard"
+    memory_slots: int = 16
+    port_width: int = 64
+    intermediate_size: int = 1856
+    memory_intermediate_size: int = 896
+    last_intermediate_size: int = 3264
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.residual_mode != "standard" or self.hidden_size != self.num_heads * self.head_dim:
+            raise ValueError("Loom requires one vector stream and hidden_size = heads * head_dim")
+        if self.rope_dim >= self.head_dim:
+            raise ValueError("Leave non-rotary channels for Loom Q/K")
+        if (
+            min(
+                self.memory_slots,
+                self.port_width,
+                self.memory_intermediate_size,
+                self.last_intermediate_size,
+            )
+            < 1
+        ):
+            raise ValueError("Loom dimensions must be positive")
+
+    @classmethod
+    def tiny(cls, *, vocab_size=49152):
+        return replace(
+            super().tiny(vocab_size=vocab_size),
+            memory_slots=8,
+            port_width=16,
+            intermediate_size=224,
+            memory_intermediate_size=96,
+            last_intermediate_size=384,
+        )
+
+
+@dataclass(frozen=True)
+class LoomCache(HySparse2Cache):
+    previous: tuple[Tensor, ...]
+
+
+class Layer(nn.Module):
+    def __init__(self, cfg, kind, last=False):
+        super().__init__()
+        self.cfg = cfg
+        self.kind = kind
+        self.attn_norm = nn.RMSNorm(cfg.hidden_size, eps=cfg.norm_eps)
+        self.shift = Shift(cfg)
+        self.read = Read(cfg, kv=kind in ("local", "full"))
+        if kind == "local":
+            self.rope_proj = nn.Linear(
+                cfg.hidden_size, (cfg.num_heads + 1) * cfg.rope_dim, bias=False
+            )
+        if kind == "anchor":
+            self.bridge = Read(cfg, query=False)
+        if kind in ("local", "sparse"):
+            self.gate = nn.Linear(cfg.hidden_size, cfg.hidden_size, bias=False)
+            self.sink = nn.Parameter(torch.zeros(cfg.num_heads))
+        self.out_proj = nn.Linear(cfg.hidden_size, cfg.hidden_size, bias=False)
+        self.ffn_norm = nn.RMSNorm(cfg.hidden_size, eps=cfg.norm_eps)
+        self.ffn = SwiGLU(
+            replace(cfg, intermediate_size=cfg.last_intermediate_size) if last else cfg
+        )
+        self.write = not last
+        if self.write:
+            self.attn_write = Write(cfg)
+            self.ffn_m = SwiGLU(replace(cfg, intermediate_size=cfg.memory_intermediate_size))
+            self.ffn_write = Write(cfg)
+
+    def _rotary(self, x, q, k, start):
+        # Overwrite just the rotary channels, keeping HySparse2's head size and scale.
+        cfg = self.cfg
+        rotary = self.rope_proj(x).unflatten(-1, (cfg.num_heads + 1, cfg.rope_dim))
+        qr, kr = partial_rope(rotary[..., :-1, :], rotary[..., -1, :], start, cfg)
+        return (
+            torch.cat((qr, q[..., cfg.rope_dim :]), -1),
+            torch.cat((kr, k[..., cfg.rope_dim :]), -1),
+        )
+
+    def forward(self, state, previous=None, *, start=0, past=None, kv=None, indices=None):
+        x, memory = state
+        hidden = self.attn_norm(x)
+        shifted = self.shift(hidden, memory, previous)
+        q, bypass, own = self.read(hidden, shifted)
+        if own is not None:
+            k, v = own
+            if self.kind == "local":
+                q, k = self._rotary(hidden, q, k, start)
+            kv = _append((k, v), past)
+        k, v = kv
+        if self.kind == "local":
+            indices = window_indices(q, k.size(1), self.cfg.window_size)
+        if self.kind in ("local", "sparse"):
+            heads = selected_attention(q, k, v, indices, self.sink, self.cfg)
+            heads = heads * self.gate(hidden).sigmoid().view_as(heads)
+        else:
+            heads = full_attention(q, k, v, self.cfg)
+            if self.kind == "anchor":
+                indices = select_indices(q, k, self.cfg)
+        heads = heads + bypass
+        x = x + self.out_proj(heads.flatten(-2))
+        ffn_input = self.ffn_norm(x)
+        if self.write:
+            attn = self.attn_write(hidden, unit(heads, 1, self.cfg.norm_eps))
+            content = self.ffn_m(ffn_input).view_as(heads)
+            memory = memory + (attn + self.ffn_write(ffn_input, content))
+        state = x + self.ffn(ffn_input), memory
+        if own is not None:
+            return state, kv, (hidden, shifted)
+        return state, indices
+
+
+class CrossBlock(nn.Module):
+    def __init__(self, cfg, last):
+        super().__init__()
+        n = cfg.sparse_layers_per_block
+        self.anchor = Layer(cfg, "anchor", last=last and n == 0)
+        self.sparse_layers = nn.ModuleList(
+            Layer(cfg, "sparse", last=last and i == n - 1) for i in range(n)
+        )
+
+    def forward(self, state, kv, remember):
+        state, indices = self.anchor(state, remember(state), kv=kv)
+        for layer in self.sparse_layers:
+            state, _ = layer(state, remember(state), kv=kv, indices=indices)
+        return state
+
+
+class LoomModel(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+        self.config = cfg
+        self.embed_tokens = nn.Embedding(cfg.vocab_size, cfg.hidden_size)
+        self.embed_proj = nn.Linear(cfg.hidden_size, cfg.hidden_size, bias=False)
+        self.embed_write = Write(cfg)
+        self.self_decoder = nn.ModuleList(
+            Layer(cfg, "full" if i == cfg.self_window_layers else "local")
+            for i in range(2 * cfg.self_window_layers + 1)
+        )
+        self.cross_decoder = nn.ModuleList(
+            CrossBlock(cfg, last=i == cfg.num_cross_blocks - 1) for i in range(cfg.num_cross_blocks)
+        )
+        self.norm = nn.RMSNorm(cfg.hidden_size, eps=cfg.norm_eps)
+
+    def forward(self, input_ids, *, cache=None, use_cache=False, last_token_only=False):
+        cfg = self.config
+        if input_ids.ndim != 2 or min(input_ids.shape) < 1:
+            raise ValueError("Expected a nonempty [batch, time] input")
+        if cache is not None and (
+            len(cache.previous) != cfg.num_layers
+            or len(cache.self_kv) != len(self.self_decoder)
+            or len(cache.cross_kv) != len(self.cross_decoder)
+            or cache.previous[0].size(0) != input_ids.size(0)
+        ):
+            raise ValueError("Loom cache does not match batch or depth")
+        start = cache.length if cache else 0
+        x = self.embed_tokens(input_ids)
+        content = self.embed_proj(x).unflatten(-1, (cfg.num_heads, cfg.head_dim))
+        state = x, self.embed_write(x, content / (math.sqrt(cfg.hidden_size) * 0.02**2))
+        previous, self_kv, cross_kv = [], [], []
+        history = iter(cache.previous) if cache else None
+
+        def remember(state):
+            if use_cache:
+                previous.append(state[1][:, -1:].clone())
+            return next(history) if history is not None else None
+
+        for i, layer in enumerate(self.self_decoder):
+            past = cache.self_kv[i] if cache else None
+            state, pair, inputs = layer(state, remember(state), start=start, past=past)
+            if layer.kind == "full":
+                # The bridge uses the full layer's input and its normalized shifted M.
+                source = inputs
+            if use_cache:
+                if layer.kind == "local" and pair[0].size(1) > cfg.window_size:
+                    pair = tuple(t[:, -cfg.window_size :].clone() for t in pair)
+                self_kv.append(pair)
+        for i, block in enumerate(self.cross_decoder):
+            _, _, pair = block.anchor.bridge(*source)
+            kv = _append(pair, cache.cross_kv[i] if cache else None)
+            state = block(state, kv, remember)
+            if use_cache:
+                cross_kv.append(kv)
+        present = LoomCache(tuple(self_kv), tuple(cross_kv), tuple(previous)) if use_cache else None
+        x = state[0]
+        return self.norm(x[:, -1:] if last_token_only else x), present
+
+    @torch.no_grad()
+    def prefill(self, input_ids, cache=None):
+        # Cross-layer shifts also need their own preceding token at decode time.
+        return self(input_ids, cache=cache, use_cache=True)[1]
+
+
+class LoomForCausalLM(HySparse2ForCausalLM):
+    def __init__(self, config):
+        nn.Module.__init__(self)
+        self.config = config
+        self.model = LoomModel(config)
+        self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
+        self.apply(initialize)
+        if config.tie_word_embeddings:
+            self.lm_head.weight = self.model.embed_tokens.weight

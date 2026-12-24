@@ -19,8 +19,8 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 if not __package__:  # Also allow python scripts/train.py from a checkout.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from HySparse2 import HySparse2Config, HySparse2ForCausalLM
 from HySparse2.optim import WSD, build_optimizers
+from scripts.architectures import ARCHITECTURES
 from scripts.training_data import BatchLayout, Corpus
 
 
@@ -36,9 +36,8 @@ def parse_args(argv=None):
     )
     p.add_argument("--resume", action="store_true", help="Continue from output-dir/latest.pt")
     p.add_argument("--tiny", action="store_true", help="Use the small architecture for smoke tests")
-    p.add_argument(
-        "--residual-mode", choices=("mhc_identity", "mhc", "standard"), default="mhc_identity"
-    )
+    p.add_argument("--architecture", choices=ARCHITECTURES, default="hysparse2")
+    p.add_argument("--residual-mode", choices=("mhc_identity", "mhc", "standard"))
     p.add_argument(
         "--device", choices=("cpu", "cuda"), default="cuda" if torch.cuda.is_available() else "cpu"
     )
@@ -78,6 +77,8 @@ def parse_args(argv=None):
         "--save-every", type=int, default=250, help="Checkpoint interval in optimizer steps"
     )
     a = p.parse_args(argv)
+    if a.architecture == "hysparse2-loom" and a.residual_mode is not None:
+        p.error("Loom defines its own connections. Omit --residual-mode.")
     if a.seq_len is None:
         a.seq_len = 64 if a.tiny else 2048
     if a.precision is None:
@@ -232,8 +233,10 @@ def train(args, device, rank, world_size):
     layout = BatchLayout(args.batch_size, args.seq_len, world_size, args.grad_accum)
     schedule, eval_batches = plan(args, corpus, layout)
     end = args.stop_after or schedule.total_steps
-    cfg = HySparse2Config.tiny() if args.tiny else HySparse2Config()
-    cfg = replace(cfg, residual_mode=args.residual_mode)
+    config_cls, model_cls = ARCHITECTURES[args.architecture]
+    cfg = config_cls.tiny() if args.tiny else config_cls()
+    if args.residual_mode is not None:
+        cfg = replace(cfg, residual_mode=args.residual_mode)
     output = args.output_dir
     checkpoint = output / "latest.pt"
     if rank == 0:
@@ -242,7 +245,7 @@ def train(args, device, rank, world_size):
             raise FileExistsError(f"{output} is not empty. Choose a new run directory or --resume.")
 
     torch.manual_seed(args.seed)
-    raw_model = HySparse2ForCausalLM(cfg).to(device)
+    raw_model = model_cls(cfg).to(device)
     optimizers = build_optimizers(raw_model, args.lr, args.weight_decay)
     config = {
         "model": asdict(cfg),
@@ -258,6 +261,9 @@ def train(args, device, rank, world_size):
         "manifest_sha256": corpus.manifest_sha256,
         "eval_batches": eval_batches,
     }
+    # Preserve the original HySparse2 checkpoint schema for exact resumption.
+    if args.architecture != "hysparse2":
+        config["architecture"] = args.architecture
     completed = 0
     if args.resume:
         completed = restore_checkpoint(checkpoint, config, raw_model, optimizers)
@@ -274,6 +280,8 @@ def train(args, device, rank, world_size):
             "resume" if args.resume else "start",
             step=completed,
             git=info,
+            architecture=args.architecture,
+            parameters=sum(p.numel() for p in raw_model.parameters()),
             steps=schedule.total_steps,
             tokens_per_step=layout.tokens_per_step,
             train_tokens=schedule.total_steps * layout.tokens_per_step,

@@ -1,5 +1,5 @@
 """Adapters supply checkpoint metadata and map input IDs to unshifted logits."""
 
-from .hysparse2 import HySparse2Adapter
+from .hysparse2 import HySparse2Adapter, LoomAdapter
 
-ADAPTERS = {"hysparse2": HySparse2Adapter}
+ADAPTERS = {cls.architecture: cls for cls in (HySparse2Adapter, LoomAdapter)}
