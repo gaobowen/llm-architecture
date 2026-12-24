@@ -261,6 +261,8 @@ UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks" \
 
 ## PG-19 和选择题似然评测
 
+[HySparse2 305M 评测报告](docs/HySparse2/evaluation/likelihood.md)包含四档上下文的 PG-19 困惑度、逐书对比和四个零样本任务的准确率。
+
 使用与训练相同的 SmolLM2 分词器。数据准备只需要项目基础依赖，GPU 推理使用已有的 cu126 环境。[数据版本与校验值](scripts/likelihood_sources.json)固定了 PG-19 测试集及官方书目、HellaSwag、PIQA、ARC-Easy 和 WinoGrande 的文件。使用新的输出目录，脚本会保留原始文件并在校验后生成 `prepared/manifest.json`。
 
 ```bash
@@ -282,6 +284,16 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
 - 通过 `--tasks pg19 hellaswag piqa arc_easy winogrande` 选择一项或多项，默认全部执行。PG-19 每本书用一个 EOS 起始，按固定步长滑动，历史只预填充 KV，各目标只计一次。汇总同一总负对数似然，分别按 token 数和官方词数换算 PPL。
 - 选择题使用零样本模板，按各选项续写的条件对数似然之和选答案，同时报告按选项字符数归一化的结果。WinoGrande 将选项填入空格后比较相同后缀，只报告原始准确率。`--batch-size` 以每卡选项数计，`--pg-batch-size` 以每卡窗口数计。
 - `results.json` 保存汇总、分卡统计和摘要，`metrics.jsonl` 记录进度。各任务的 `predictions.jsonl` 保存逐题得分或逐窗口负对数似然。中断后可用相同参数追加 `--resume`，校验配置并复用已完成的批次。
+
+在 CPU 上[复核评分](scripts/analyze_likelihood.py)并导出逐书统计。脚本校验清单、输入和预测文件的 SHA-256，检查所有题目与窗口的覆盖，重新计算准确率、PPL 和配对差异。兼容上述命令选出的任务子集。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks"
+export LL_RUN="runs/likelihood-hysparse2-305m"
+uv run --locked --offline --no-dev --extra benchmarks python scripts/analyze_likelihood.py \
+  --data-dir "$LL_BENCH/prepared" --run-dir "$LL_RUN" --books-csv "$LL_RUN/pg19-books.csv" \
+  > "$LL_RUN/diagnostics.json"
+```
 
 ## GSM8K 和 EvalPlus 评测
 

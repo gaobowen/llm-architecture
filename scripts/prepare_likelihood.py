@@ -10,12 +10,13 @@ from urllib.request import urlopen
 
 import numpy as np
 import pyarrow.parquet as pq
+from huggingface_hub import hf_hub_download
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluation.choices import TASKS, prepare_question
-from scripts.prepare_data import TOKENIZER_SHA256, load_tokenizer, sha256
+from scripts.prepare_data import MODEL, REVISION, TOKENIZER_SHA256, load_tokenizer, sha256
 
 SOURCES = json.loads(Path(__file__).with_name("likelihood_sources.json").read_text())
 PG_WORDS = 6_966_499
@@ -62,6 +63,9 @@ def prepare(root, token_path, offline):
     if dest.exists():
         raise FileExistsError(f"Use a new directory: {dest}")
     paths = {name: fetch(raw, name, offline) for name in SOURCES}
+    token_path = token_path or Path(
+        hf_hub_download(MODEL, "tokenizer.json", revision=REVISION, local_files_only=offline)
+    )
     tokenizer = load_tokenizer(token_path)
     with TemporaryDirectory(dir=root) as tmp:
         output = Path(tmp) / "prepared"

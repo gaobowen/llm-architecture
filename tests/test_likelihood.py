@@ -145,3 +145,163 @@ def test_padded_choices_only_score_suffix(adapter, tmp_path):
     assert likelihood.score_choices(questions, rows)[0]["tokens"] == [5, 1]
     with pytest.raises(ValueError):
         likelihood.score_choices(questions, rows * 2)
+
+
+def test_recheck_raw_and_normalized_decisions():
+    from scripts.analyze_likelihood import choice_metrics
+
+    options = [{"ids": [1, 2], "start": 1, "chars": n} for n in (1, 3)]
+    questions = [{"index": i, "gold": gold, "choices": options} for i, gold in enumerate([0, 1, 1])]
+    rows = [choices.classify(q, [-2.0, -3.0]) for q in questions]
+    summary = {"task": "piqa", **choices.summarize("piqa", rows)}
+    out = choice_metrics(summary, rows, questions)
+    assert out["changed"] == 3 and out["raw_wrong_to_correct"] == 2
+    assert out["raw_correct_to_wrong"] == 1
+    assert out["wilson95_acc"][0] < 1 / 3 < out["wilson95_acc"][1]
+    rows[0]["gold"] = 1
+    with pytest.raises(ValueError, match="Inconsistent prediction"):
+        choice_metrics(summary, rows, questions)
+
+
+def test_book_recheck_and_paired_resampling():
+    from scripts.analyze_likelihood import book_metrics, paired_delta
+
+    books = [{"tokens": 3, "words": 2}, {"tokens": 1, "words": 1}]
+    rows = [
+        {"key": [0, 0], "tokens": 2, "nll": 2.0},
+        {"key": [0, 2], "tokens": 1, "nll": 3.0},
+        {"key": [1, 0], "tokens": 1, "nll": 1.0},
+    ]
+    summary = likelihood.score_books(books, rows)
+    nll, metrics = book_metrics(summary, rows, books, 2, 2)
+    np.testing.assert_equal(nll, [5.0, 1.0])
+    assert metrics == {"tail_books": 1, "tail_tokens": 1, "tail_token_ppl": math.exp(3.0)}
+    sample = np.array([[0, 1], [1, 0]])
+    out = paired_delta(nll, np.array([6.0, 1.0]), np.array([3, 1]), sample, 2)
+    assert out["delta_nats_per_token_ci95"] == [-0.25, -0.25]
+    assert out["books_lower_than_2"] == 1 and out["books_higher_than_2"] == 0
+    with pytest.raises(ValueError, match="Invalid PG-19 window"):
+        book_metrics(summary, rows[::-1], books, 2, 2)
+
+
+def test_analysis_checksums_and_completeness(tmp_path):
+    from scripts.analyze_likelihood import analyze
+    from scripts.prepare_data import sha256
+
+    source = tmp_path / "piqa.jsonl"
+    q = {
+        "index": 0,
+        "gold": 0,
+        "choices": [{"ids": [1, n], "chars": 1, "start": 1} for n in (2, 3)],
+    }
+    source.write_text(json.dumps(q))
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"sha256": {source.name: sha256(source)}, "books": []}))
+    task = tmp_path / "piqa"
+    task.mkdir()
+    pred = task / "predictions.jsonl"
+    row = choices.classify(q, [-0.2, -3.0])
+    pred.write_text(json.dumps(row))
+    config = {"tasks": ["piqa"], "manifest_sha256": sha256(manifest), "stride": 2, "lengths": [4]}
+    summary = {
+        "task": "piqa",
+        "predictions_sha256": sha256(pred),
+        **choices.summarize("piqa", [row]),
+    }
+    result = tmp_path / "results.json"
+    result.write_text(json.dumps({"config": config, "results": []}))
+    with pytest.raises(ValueError, match="Incomplete"):
+        analyze(tmp_path, tmp_path)
+    result.write_text(json.dumps({"config": config, "results": [summary]}))
+    assert analyze(tmp_path, tmp_path)["choice"]["piqa"]["changed"] == 0
+    pred.write_text("")
+    with pytest.raises(ValueError, match="Bad prediction"):
+        analyze(tmp_path, tmp_path)
+
+
+def test_run_resume_and_analyze(tmp_path, monkeypatch, adapter):
+    from scripts import analyze_likelihood
+    from scripts import evaluate_likelihood as runner
+    from scripts.prepare_data import TOKENIZER_SHA256, sha256
+
+    data, run = tmp_path / "data", tmp_path / "eval"
+    data.mkdir()
+    sources = {"piqa": {"count": 1}, "pg19": {"count": 2}}
+    monkeypatch.setattr(runner, "SOURCES", sources)
+    monkeypatch.setattr(runner, "PG_WORDS", 5)
+    q = {
+        "index": 0,
+        "gold": 1,
+        "choices": [{"ids": [1, 2, n], "chars": 1, "start": 2} for n in (3, 4)],
+    }
+    (data / "piqa.jsonl").write_text(json.dumps(q) + "\n")
+    books = [{"id": "1", "tokens": 6, "words": 3}, {"id": "2", "tokens": 3, "words": 2}]
+    np.arange(1, 10, dtype="<u2").tofile(data / "pg19.bin")
+    meta = {
+        "version": 1,
+        "sources": sources,
+        "books": books,
+        "tokenizer_sha256": TOKENIZER_SHA256,
+        "sha256": {f.name: sha256(f) for f in data.iterdir()},
+    }
+    (data / "manifest.json").write_text(json.dumps(meta))
+    adapter.step, adapter.seq_len = 1, 4
+    monkeypatch.setitem(runner.ADAPTERS, "hysparse2", lambda path, device: adapter)
+    monkeypatch.setattr(runner, "git_info", lambda: {"commit": "test", "dirty": False})
+    checkpoint = tmp_path / "model"
+    checkpoint.write_bytes(b"fixture")
+    args = runner.parse_args(
+        [
+            "--device",
+            "cpu",
+            "--precision",
+            "fp32",
+            "--data-dir",
+            str(data),
+            "--output-dir",
+            str(run),
+            "--checkpoint",
+            str(checkpoint),
+            "--stride",
+            "2",
+            "--lengths",
+            "4",
+            "6",
+            "8",
+            "--tasks",
+            "piqa",
+            "pg19",
+            "--pg-batch-size",
+            "2",
+        ]
+    )
+    runner.evaluate(args, torch.device("cpu"), 0, 1)
+    book_csv = tmp_path / "books.csv"
+    metrics = analyze_likelihood.analyze(data, run, book_csv)
+    assert metrics["pg19"]["pg19-6"]["tail_tokens"] == 0
+    assert book_csv.read_text().splitlines()[0] == "book_id,tokens,words,nll_4,nll_6,nll_8"
+    assert metrics["pg19"]["pg19-8"]["vs_previous"]["books_lower_than_6"] == 0
+    (run / "pg19-6" / "part-00000.jsonl").unlink()
+    args.resume = True
+    runner.evaluate(args, torch.device("cpu"), 0, 1)
+    assert analyze_likelihood.analyze(data, run) == metrics
+    output = json.loads((run / "results.json").read_text())["results"]
+    assert output[0]["ranks"][0]["reused"] == 2
+    assert 0 < output[2]["ranks"][0]["reused"] < output[2]["windows"]
+    args.stride = 1
+    with pytest.raises(ValueError, match="Resume configuration"):
+        runner.evaluate(args, torch.device("cpu"), 0, 1)
+
+
+def test_offline_preparation_never_downloads_tokenizer(tmp_path, monkeypatch):
+    from scripts import prepare_likelihood as prep
+
+    def cached(repo, filename, *, revision, local_files_only):
+        assert (repo, filename, revision) == (prep.MODEL, "tokenizer.json", prep.REVISION)
+        assert local_files_only
+        raise FileNotFoundError("Not in local cache")
+
+    monkeypatch.setattr(prep, "hf_hub_download", cached)
+    monkeypatch.setattr(prep, "fetch", lambda raw, name, offline: raw / name)
+    with pytest.raises(FileNotFoundError, match="Not in local cache"):
+        prep.prepare(tmp_path, None, True)
