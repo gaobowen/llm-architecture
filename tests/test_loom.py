@@ -217,6 +217,7 @@ def test_matched_training_logs_and_resume(tmp_path):
                 "step": i,
                 "tokens": i * 10,
                 "loss": 1.0 / i,
+                "grad_norm": i * 2.0,
                 "lr": 0.001,
                 "tokens_per_second": i * 10,
                 "max_peak_bytes": i * 2**30,
@@ -238,6 +239,15 @@ def test_matched_training_logs_and_resume(tmp_path):
     assert rows[-1]["loom_loss"] == 0.625
     assert rows[-1]["loom_tokens_s"] == pytest.approx(20 / 1.5)
     assert rows[-1]["loom_peak_gib"] == 2
+    (base / "config.json").write_text(json.dumps(config))
+    (run / "config.json").write_text(json.dumps(dict(config, loom_embed_bias_clip=1.0)))
+    summary, rows = compare(base, run)
+    assert summary["baseline_architecture"] == "hysparse2-loom"
+    assert summary["baseline_bias_clip"] is None and summary["loom_bias_clip"] == 1.0
+    assert rows[-1]["loom_median_grad_norm"] == rows[-1]["baseline_median_grad_norm"] == 3.0
+    (run / "config.json").write_text(json.dumps(dict(config, model={"hidden_size": 32})))
+    with pytest.raises(ValueError, match="Loom architecture"):
+        compare(base, run)
     (run / "config.json").write_text(json.dumps(dict(config, manifest_sha256="other")))
     with pytest.raises(ValueError, match="manifest_sha256"):
         compare(base, run)

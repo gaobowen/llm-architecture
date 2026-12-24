@@ -189,6 +189,22 @@ nohup bash HySparse2-Loom/train.sh "$RUN" >"$RUN.out" 2>&1 </dev/null &
 - 每分钟自动更新 `$RUN/train/comparison.json` 和 `comparison.csv`，退出时再更新一次。两组数据、步数预算、学习率、批次、优化器、验证设置必须对齐。损失取最近至多 100 步均值，吞吐取起点到当前步的总目标数除以训练循环总时间，峰值显存取所有卡和所有已记录步骤的最大值。验证差值为 Loom 减基线，只有同一步均有验证结果时才计算。
 - 重算对比可执行 `python3 HySparse2-Loom/compare.py --baseline "$BASELINE" --run "$RUN/train"`。对已保存的 Loom 检查点做 PPL、MQAR、RULER 或似然评测时，使用 `--adapter hysparse2-loom --checkpoint "$RUN/train/latest.pt"` 并指定新的评测输出目录。
 
+### 单独裁剪嵌入写地址偏置
+
+在原 Loom 上启用 `--loom-embed-bias-clip 1.0`，将 `model.embed_write.up.bias` 的 128 个参数作为一组，其余所有参数作为另一组。DDP 完成同步与梯度累积后，各组只裁剪一次。偏置组使用指定阈值，其他参数共用 `--grad-clip` 的阈值。省略该选项时，全模型仍共用一个裁剪系数。
+
+以下命令使用原 Loom 的逐步日志作基线。两次训练的模型配置必须相同。沿用上节的训练环境，从头训练并在第 500 步保存和退出，保留全量计划的学习率曲线。
+
+```bash
+RUN=runs/hysparse2-loom-305m-bias-clip-500
+BASELINE=runs/hysparse2-loom-305m-full/train nohup bash HySparse2-Loom/train.sh "$RUN" \
+  --loom-embed-bias-clip 1.0 --stop-after 500 >"$RUN.out" 2>&1 </dev/null &
+```
+
+日志的 `grad_norm` 仍为裁剪前的全模型 L2 范数。`embed_address_bias_grad_norm` 和 `other_grad_norm` 记录两组裁剪前的范数，`embed_address_bias_clip_multiplier` 和 `other_clip_multiplier` 记录各自的缩放系数。`post_clip_grad_norm` 按缩放后的两组范数合成。两组阈值都为 1.0 时，合并后的范数上限为 √2。断点恢复时保留偏置阈值并加上 `--resume`，如需越过第 500 步则移除或提高停止步数。
+
+参见[500 步单独裁剪对照实验](docs/HySparse2-Loom/bias-clip-500.md)，包含验证损失、裁剪前后的梯度范数与分组缩放系数。
+
 ### 从头验证嵌入写地址输入归一化
 
 `--loom-embed-address-norm` 仅在初始记忆的地址投影前对词向量做无可学习参数的 RMSNorm，保留写入偏置、门控、内容和向量残差的原始路径。该选项默认关闭。以下命令沿用上节的 `DATA_DIR`、`BASELINE` 和 CUDA 环境，在独立目录从头训练 500 步。

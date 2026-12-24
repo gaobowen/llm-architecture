@@ -8,6 +8,7 @@ torch = pytest.importorskip("torch")
 from HySparse2.attention import _selected_chunk, window_indices
 from HySparse2.optim import build_optimizers
 from scripts.architectures import ARCHITECTURES
+from scripts.train import LoomBiasClip
 
 diag = import_module("HySparse2-Loom.gradients")
 
@@ -77,3 +78,17 @@ def test_full_batch_attribution_and_optimizer_names():
     assert report["excluding_address_bias_norm"] ** 2 == pytest.approx(
         sum(v["grad_norm"] ** 2 for k, v in params.items() if k != diag.BIAS)
     )
+    state = {"adamw": adam.state_dict(), "step": 1, "config": {"loom_embed_bias_clip": 0.1}}
+    split = diag.decompose(model, state, 1.0)
+    assert "clip_multiplier" not in split
+    clipper = LoomBiasClip(model, 0.1, 1.0)
+    norm = clipper.clip_().item()
+    stats = import_module("HySparse2-Loom.bias_ablation").gradient_stats(model, norm, 1.0, clipper)
+    for key in (
+        "embed_address_bias_clip_multiplier",
+        "other_clip_multiplier",
+        "post_clip_grad_norm",
+    ):
+        assert stats[key] == pytest.approx(split[key])
+    assert stats["other_norm"] == pytest.approx(report["excluding_address_bias_norm"])
+    assert stats["bias_grad_norm"] == pytest.approx(params[diag.BIAS]["grad_norm"])
