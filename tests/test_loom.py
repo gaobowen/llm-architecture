@@ -35,6 +35,29 @@ def model():
     return LoomForCausalLM(cfg)
 
 
+@torch.no_grad()
+def test_embedding_address_normalization_is_local_and_parameter_free(model):
+    torch.manual_seed(7)
+    normalized = LoomForCausalLM(replace(model.config, embed_address_norm=True))
+    torch.testing.assert_close(normalized.state_dict(), model.state_dict(), rtol=0, atol=0)
+    port = normalized.model.embed_write
+    assert not model.model.embed_write.normalize_address_input
+    assert all(
+        not m.normalize_address_input
+        for m in normalized.modules()
+        if isinstance(m, ports.Write) and m is not port
+    )
+    x = normalized.model.embed_tokens(torch.tensor([[1, 2, 3]]))
+    content = normalized.model.embed_proj(x).unflatten(-1, (port.heads, -1))
+    port.gate.weight.normal_(std=0.05)  # A zero gate weight would hide input changes.
+    projected = port.down(x / (x.square().mean(-1, keepdim=True) + port.eps).sqrt())
+    z = port.up(torch.nn.functional.gelu(projected, approximate="tanh"))
+    keys = ports.unit(z.unflatten(-1, (port.heads, port.slots)), 1, port.eps)
+    expected = keys.transpose(-1, -2) @ (port.gate(x).unsqueeze(-1) * content)
+    torch.testing.assert_close(port(x, content), expected)
+    assert torch.isfinite(port(torch.zeros_like(x), content)).all()
+
+
 def test_nominal_budget_and_dimensions():
     with torch.device("meta"):
         cfg = LoomConfig()

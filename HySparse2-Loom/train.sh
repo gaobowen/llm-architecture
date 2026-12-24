@@ -3,15 +3,26 @@
 set -euo pipefail
 : "${DATA_DIR:?Set DATA_DIR to the prepared corpus root}"
 run=${1:-runs/hysparse2-loom-305m-full}
+if (( $# )); then shift; fi
 baseline=${BASELINE:-runs/hysparse2-305m-full}
 corpus="$DATA_DIR/processed/smollm2"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$PWD/.venv-cu126}"
 export OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
 extra=()
-if [[ ${2:-} == --resume && $# == 2 ]]; then
+resume=0
+while (( $# )); do
+  case "$1" in
+    --resume) resume=1; extra+=("$1"); shift ;;
+    --loom-embed-address-norm) extra+=("$1"); shift ;;
+    --stop-after)
+      [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "Expected a positive step" >&2; exit 2; }
+      extra+=("$1" "$2"); shift 2 ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+if (( resume )); then
   test -f "$run/train/latest.pt"
-  extra+=(--resume)
-elif [[ $# -gt 1 || -e "$run" ]]; then
+elif [[ -e "$run" ]]; then
   echo "Use a fresh output directory or specify RUN --resume" >&2
   exit 2
 fi
@@ -28,7 +39,7 @@ PY
 mkdir -p "$run"
 exec 9>"$run/lock"
 flock -n 9 || { echo "This run is already active" >&2; exit 1; }
-if [[ -n ${extra[*]} ]]; then
+if (( resume )); then
   archive="$run/previous-$(date -u +%Y%m%dT%H%M%SZ)"
   mkdir "$archive"
   for f in start-utc end-utc code exit-code train.pid launcher.pid; do

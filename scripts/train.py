@@ -37,6 +37,11 @@ def parse_args(argv=None):
     p.add_argument("--resume", action="store_true", help="Continue from output-dir/latest.pt")
     p.add_argument("--tiny", action="store_true", help="Use the small architecture for smoke tests")
     p.add_argument("--architecture", choices=ARCHITECTURES, default="hysparse2")
+    p.add_argument(
+        "--loom-embed-address-norm",
+        action="store_true",
+        help="RMS-normalize only the input to Loom's embedding write address projection",
+    )
     p.add_argument("--residual-mode", choices=("mhc_identity", "mhc", "standard"))
     p.add_argument(
         "--device", choices=("cpu", "cuda"), default="cuda" if torch.cuda.is_available() else "cpu"
@@ -77,6 +82,8 @@ def parse_args(argv=None):
         "--save-every", type=int, default=250, help="Checkpoint interval in optimizer steps"
     )
     a = p.parse_args(argv)
+    if a.loom_embed_address_norm and a.architecture != "hysparse2-loom":
+        p.error("--loom-embed-address-norm requires --architecture hysparse2-loom")
     if a.architecture == "hysparse2-loom" and a.residual_mode is not None:
         p.error("Loom defines its own connections. Omit --residual-mode.")
     if a.seq_len is None:
@@ -235,6 +242,8 @@ def train(args, device, rank, world_size):
     end = args.stop_after or schedule.total_steps
     config_cls, model_cls = ARCHITECTURES[args.architecture]
     cfg = config_cls.tiny() if args.tiny else config_cls()
+    if args.loom_embed_address_norm:
+        cfg = replace(cfg, embed_address_norm=True)
     if args.residual_mode is not None:
         cfg = replace(cfg, residual_mode=args.residual_mode)
     output = args.output_dir
@@ -264,6 +273,9 @@ def train(args, device, rank, world_size):
     # Preserve the original HySparse2 checkpoint schema for exact resumption.
     if args.architecture != "hysparse2":
         config["architecture"] = args.architecture
+    if args.architecture == "hysparse2-loom" and not cfg.embed_address_norm:
+        # Legacy Loom checkpoints predate this option. Keep strict resume checks.
+        config["model"].pop("embed_address_norm")
     completed = 0
     if args.resume:
         completed = restore_checkpoint(checkpoint, config, raw_model, optimizers)
@@ -331,6 +343,16 @@ def train(args, device, rank, world_size):
                 stats = stats.unsqueeze(0)
             if rank == 0:
                 peaks = stats[:, 2].long().tolist()
+                grad_norm = norm.item()
+                extra = {}
+                if args.architecture == "hysparse2-loom":
+                    # Both optimizers leave the uniformly clipped .grad buffers intact.
+                    factor = min(1.0, args.grad_clip / (grad_norm + 1e-6))
+                    bias_grad = raw_model.model.embed_write.up.bias.grad.norm().item() / factor
+                    extra["embed_address_bias_grad_norm"] = bias_grad
+                    extra["embed_address_bias_fraction"] = (
+                        (bias_grad / grad_norm) ** 2 if grad_norm else 0.0
+                    )
                 log_event(
                     output,
                     "train",
@@ -338,10 +360,11 @@ def train(args, device, rank, world_size):
                     tokens=step * layout.tokens_per_step,
                     lr=lr,
                     loss=stats[:, 0].mean().item(),
-                    grad_norm=norm.item(),
+                    grad_norm=grad_norm,
                     tokens_per_second=count * layout.tokens_per_step / stats[:, 1].max().item(),
                     peak_bytes_per_rank=peaks if cuda else None,
                     max_peak_bytes=max(peaks) if cuda else None,
+                    **extra,
                 )
             last_log = step
             loss_sum.zero_()

@@ -152,8 +152,11 @@ def test_budget_and_manifest_checks(data_dir):
         Corpus.open(data_dir)
 
 
-@pytest.mark.parametrize("architecture", ["hysparse2", "hysparse2-loom"])
-def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, architecture):
+@pytest.mark.parametrize(
+    "architecture,normalize",
+    [("hysparse2", False), ("hysparse2-loom", False), ("hysparse2-loom", True)],
+)
+def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, architecture, normalize):
     # Keep the full stack of attention types, but avoid large checkpoints in CI.
     config_cls, _ = train.ARCHITECTURES[architecture]
     cfg = replace(
@@ -189,10 +192,20 @@ def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, archi
         "--log-every",
         "1",
     ]
+    flag = "--loom-embed-address-norm"
+    if normalize:
+        args.append(flag)
+    elif architecture == "hysparse2":
+        with pytest.raises(SystemExit):
+            train.parse_args([*args, flag])
     full, split = tmp_path / "full", tmp_path / "split"
     train.main([*args, "--output-dir", str(full)])
     partial = [*args, "--output-dir", str(split)]
     train.main([*partial, "--stop-after", "2"])
+    if architecture == "hysparse2-loom":
+        opposite = [s for s in partial if s != flag] if normalize else [*partial, flag]
+        with pytest.raises(ValueError, match="configuration"):
+            train.main([*opposite, "--resume"])
     with pytest.raises(FileExistsError, match="not empty"):
         train.main(partial)
     with pytest.raises(ValueError, match="configuration"):
@@ -207,6 +220,13 @@ def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, archi
         torch.load(folder / "latest.pt", weights_only=True) for folder in (full, split)
     ]
     assert actual["step"] == 4
+    if architecture == "hysparse2-loom":
+        assert actual["config"]["model"].get("embed_address_norm") is (True if normalize else None)
+        for r in steps:
+            assert 0 < r["embed_address_bias_fraction"] < 1
+            assert r["embed_address_bias_fraction"] == pytest.approx(
+                (r["embed_address_bias_grad_norm"] / r["grad_norm"]) ** 2
+            )
     torch.testing.assert_close(expected["model"], actual["model"], rtol=0, atol=0)
     torch.testing.assert_close(expected["cpu_rng"], actual["cpu_rng"])
     for key in ("muon", "adamw"):

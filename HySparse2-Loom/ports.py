@@ -68,17 +68,21 @@ class Read(nn.Module):
 class Write(nn.Module):
     """Compress head outputs via a sum of gated outer products over heads."""
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, *, normalize_address_input=False):
         super().__init__()
         self.heads = cfg.num_heads
         self.slots = cfg.memory_slots
         self.eps = cfg.norm_eps
+        self.normalize_address_input = normalize_address_input
         self.down = nn.Linear(cfg.hidden_size, cfg.port_width, bias=False)
         self.up = nn.Linear(cfg.port_width, self.heads * self.slots)
         self.gate = Gate(cfg.hidden_size, self.heads, 0.1)
 
     def forward(self, x, content):
-        keys = self.up(F.gelu(self.down(x), approximate="tanh"))
+        # Layer writes already receive normalized inputs. For the initial write,
+        # normalize only the address path, preserving the original gate and content.
+        address_input = unit(x, 1, self.eps) if self.normalize_address_input else x
+        keys = self.up(F.gelu(self.down(address_input), approximate="tanh"))
         keys = unit(keys.unflatten(-1, (self.heads, self.slots)), 1, self.eps)
         return keys.transpose(-1, -2) @ (self.gate(x).unsqueeze(-1) * content)
 

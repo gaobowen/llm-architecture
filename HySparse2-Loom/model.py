@@ -29,6 +29,7 @@ class LoomConfig(HySparse2Config):
     intermediate_size: int = 1856
     memory_intermediate_size: int = 896
     last_intermediate_size: int = 3264
+    embed_address_norm: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -157,7 +158,7 @@ class LoomModel(nn.Module):
         self.config = cfg
         self.embed_tokens = nn.Embedding(cfg.vocab_size, cfg.hidden_size)
         self.embed_proj = nn.Linear(cfg.hidden_size, cfg.hidden_size, bias=False)
-        self.embed_write = Write(cfg)
+        self.embed_write = Write(cfg, normalize_address_input=cfg.embed_address_norm)
         self.self_decoder = nn.ModuleList(
             Layer(cfg, "full" if i == cfg.self_window_layers else "local")
             for i in range(2 * cfg.self_window_layers + 1)
