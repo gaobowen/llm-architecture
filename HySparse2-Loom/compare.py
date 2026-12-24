@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import math
+import statistics
 from pathlib import Path
 
 
@@ -29,11 +30,14 @@ def read_run(directory):
 
 
 def validate_pair(base, loom):
+    base_arch = base.get("architecture", "hysparse2")
     if (
-        base.get("architecture", "hysparse2") != "hysparse2"
+        base_arch not in ("hysparse2", "hysparse2-loom")
         or loom.get("architecture") != "hysparse2-loom"
     ):
-        raise ValueError("Expected HySparse2 and HySparse2-Loom")
+        raise ValueError("Expected a HySparse2 or Loom baseline and a Loom candidate")
+    if base_arch == "hysparse2-loom" and base["model"] != loom["model"]:
+        raise ValueError("Mismatched Loom architecture")
     for key in (
         "manifest_sha256",
         "tokens_per_step",
@@ -81,6 +85,10 @@ def compare(baseline, candidate):
                 step - first + 1
             )
             row[label + "_val_loss"] = val.get(step)
+            if "grad_norm" in record:
+                row[label + "_median_grad_norm"] = statistics.median(
+                    metrics[j]["grad_norm"] for j in range(first, step + 1)
+                )
             row[label + "_tokens_s"] = new["tokens"] / elapsed[i]
             row[label + "_peak_gib"] = peak[i] / 2**30 if peak[i] else None
         row["val_loss_delta"] = (
@@ -93,6 +101,9 @@ def compare(baseline, candidate):
     return {
         "baseline_git": base["git"],
         "loom_git": loom["git"],
+        "baseline_architecture": base.get("architecture", "hysparse2"),
+        "baseline_bias_clip": base.get("loom_embed_bias_clip"),
+        "loom_bias_clip": loom.get("loom_embed_bias_clip"),
         "steps": loom["wsd"]["total_steps"],
         "manifest_sha256": base["manifest_sha256"],
         "latest": rows[-1],

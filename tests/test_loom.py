@@ -241,3 +241,34 @@ def test_matched_training_logs_and_resume(tmp_path):
     (run / "config.json").write_text(json.dumps(dict(config, manifest_sha256="other")))
     with pytest.raises(ValueError, match="manifest_sha256"):
         compare(base, run)
+
+
+@pytest.mark.parametrize(
+    "bias_norm,other_norm", [(12.0, 5.0), (12.0, 0.25), (0.125, 5.0), (0.0, 0.0)]
+)
+def test_loom_independent_bias_clipping(model, bias_norm, other_norm):
+    import math
+
+    clip = train.LoomBiasClip(model, 0.5, 1.0)
+    bias = model.model.embed_write.up.bias
+    assert clip.bias is bias
+    assert set(clip.others) == set(model.parameters()) - {bias}
+    assert len(set(clip.others)) == len(clip.others)
+    bias.grad = torch.zeros_like(bias)
+    bias.grad[0] = bias_norm
+    weights = [model.model.embed_write.up.weight, model.model.embed_tokens.weight]
+    for p, ratio in zip(weights, [0.6, 0.8], strict=True):
+        p.grad = torch.zeros_like(p)
+        p.grad[0, 0] = ratio * other_norm
+    n = clip.clip_()
+    s = clip.metrics()
+    assert n.item() == pytest.approx(math.hypot(bias_norm, other_norm))
+    assert bias.grad.norm().item() == pytest.approx(min(0.5, bias_norm), abs=1e-6)
+    for p, ratio in zip(weights, [0.6, 0.8], strict=True):
+        assert p.grad.norm().item() == pytest.approx(ratio * min(1.0, other_norm), abs=1e-6)
+    actual = math.hypot(*(p.grad.norm().item() for p in [bias, *weights]))
+    assert s["post_clip_grad_norm"] == pytest.approx(actual)
+    assert s["other_clip_multiplier"] == pytest.approx(min(1.0, 1.0 / (other_norm + 1e-6)))
+    assert s["embed_address_bias_clip_multiplier"] == pytest.approx(
+        min(1.0, 0.5 / (bias_norm + 1e-6))
+    )

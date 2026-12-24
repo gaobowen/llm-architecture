@@ -14,6 +14,9 @@ while (( $# )); do
   case "$1" in
     --resume) resume=1; extra+=("$1"); shift ;;
     --loom-embed-address-norm) extra+=("$1"); shift ;;
+    --loom-embed-bias-clip)
+      [[ -n ${2:-} ]] || { echo "Expected a bias norm limit" >&2; exit 2; }
+      extra+=("$1" "$2"); shift 2 ;;
     --stop-after)
       [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "Expected a positive step" >&2; exit 2; }
       extra+=("$1" "$2"); shift 2 ;;

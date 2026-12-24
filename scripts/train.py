@@ -68,7 +68,14 @@ def parse_args(argv=None):
     p.add_argument("--decay-steps", type=int, help="Cosine decay (default floor of 20%%)")
     p.add_argument("--min-lr-ratio", type=float, default=0.1, help="Final LR / peak LR after decay")
     p.add_argument("--weight-decay", type=float, default=0.1, help="Muon weight decay")
-    p.add_argument("--grad-clip", type=float, default=1.0, help="Global gradient norm limit")
+    p.add_argument(
+        "--grad-clip", type=float, default=1.0, help="Norm limit for all non-separated gradients"
+    )
+    p.add_argument(
+        "--loom-embed-bias-clip",
+        type=float,
+        help="Clip Loom embed_write.up.bias separately at this L2 norm (default: shared clipping)",
+    )
     p.add_argument(
         "--log-every", type=int, default=10, help="Training log interval in optimizer steps"
     )
@@ -110,6 +117,11 @@ def parse_args(argv=None):
         p.error("--weight-decay must be finite and nonnegative")
     if not math.isfinite(a.grad_clip) or a.grad_clip <= 0:
         p.error("--grad-clip must be finite and positive")
+    if a.loom_embed_bias_clip is not None:
+        if a.architecture != "hysparse2-loom":
+            p.error("--loom-embed-bias-clip requires --architecture hysparse2-loom")
+        if not math.isfinite(a.loom_embed_bias_clip) or a.loom_embed_bias_clip <= 0:
+            p.error("--loom-embed-bias-clip must be finite and positive")
     return a
 
 
@@ -215,7 +227,47 @@ def validate(model, corpus, layout, batches, device, rank, bf16):
     return total.item() / (layout.world_size * batches)
 
 
-def train_step(model, optimizers, lr, clip, corpus, layout, step, device, rank, bf16):
+class LoomBiasClip:
+    """Clip the initial write address bias and its complement once each, after DDP sync."""
+
+    def __init__(self, raw_model, bias_limit, other_limit):
+        self.bias = raw_model.model.embed_write.up.bias
+        self.others = [p for p in raw_model.parameters() if p is not self.bias]
+        self.bias_limit = bias_limit
+        self.other_limit = other_limit
+
+    def clip_(self):
+        if self.bias.grad is None:
+            raise RuntimeError("Missing gradient for model.embed_write.up.bias")
+        self.bias_norm = torch.nn.utils.clip_grad_norm_(
+            self.bias, self.bias_limit, error_if_nonfinite=True
+        )
+        self.other_norm = torch.nn.utils.clip_grad_norm_(
+            self.others, self.other_limit, error_if_nonfinite=True
+        )
+        # The logged global norm must still include the bias, before either limit.
+        return torch.hypot(self.bias_norm, self.other_norm)
+
+    def metrics(self):
+        bias, other = self.bias_norm.item(), self.other_norm.item()
+        return separate_clip_metrics(bias, other, self.bias_limit, self.other_limit)
+
+
+def separate_clip_metrics(bias, other, bias_limit, other_limit):
+    bias_scale = min(1.0, bias_limit / (bias + 1e-6))
+    other_scale = min(1.0, other_limit / (other + 1e-6))
+    return {
+        "embed_address_bias_grad_norm": bias,
+        "other_grad_norm": other,
+        "embed_address_bias_clip_multiplier": bias_scale,
+        "other_clip_multiplier": other_scale,
+        "post_clip_grad_norm": math.hypot(bias * bias_scale, other * other_scale),
+    }
+
+
+def train_step(
+    model, optimizers, lr, clip, corpus, layout, step, device, rank, bf16, *, bias_clip=None
+):
     for optimizer in optimizers:
         for group in optimizer.param_groups:
             group["lr"] = lr
@@ -229,7 +281,10 @@ def train_step(model, optimizers, lr, clip, corpus, layout, step, device, rank, 
             loss = batch_loss(model, batch, bf16) / layout.grad_accum
             loss.backward()
         loss_sum += loss.detach()
-    norm = torch.nn.utils.clip_grad_norm_(model.parameters(), clip, error_if_nonfinite=True)
+    if bias_clip is None:
+        norm = torch.nn.utils.clip_grad_norm_(model.parameters(), clip, error_if_nonfinite=True)
+    else:
+        norm = bias_clip.clip_()
     for optimizer in optimizers:
         optimizer.step()
     return loss_sum, norm
@@ -276,6 +331,10 @@ def train(args, device, rank, world_size):
     if args.architecture == "hysparse2-loom" and not cfg.embed_address_norm:
         # Legacy Loom checkpoints predate this option. Keep strict resume checks.
         config["model"].pop("embed_address_norm")
+    bias_clip = None
+    if args.loom_embed_bias_clip is not None:
+        config["loom_embed_bias_clip"] = args.loom_embed_bias_clip
+        bias_clip = LoomBiasClip(raw_model, args.loom_embed_bias_clip, args.grad_clip)
     completed = 0
     if args.resume:
         completed = restore_checkpoint(checkpoint, config, raw_model, optimizers)
@@ -320,7 +379,17 @@ def train(args, device, rank, world_size):
             begin = time.perf_counter()
         lr = schedule.lr_at(step)
         loss, norm = train_step(
-            model, optimizers, lr, args.grad_clip, corpus, layout, step, device, rank, bf16
+            model,
+            optimizers,
+            lr,
+            args.grad_clip,
+            corpus,
+            layout,
+            step,
+            device,
+            rank,
+            bf16,
+            bias_clip=bias_clip,
         )
         loss_sum += loss
         evaluate = eval_batches and (step % args.eval_every == 0 or step == end)
@@ -345,11 +414,15 @@ def train(args, device, rank, world_size):
                 peaks = stats[:, 2].long().tolist()
                 grad_norm = norm.item()
                 extra = {}
-                if args.architecture == "hysparse2-loom":
+                if bias_clip is not None:
+                    extra = bias_clip.metrics()
+                elif args.architecture == "hysparse2-loom":
                     # Both optimizers leave the uniformly clipped .grad buffers intact.
                     factor = min(1.0, args.grad_clip / (grad_norm + 1e-6))
                     bias_grad = raw_model.model.embed_write.up.bias.grad.norm().item() / factor
                     extra["embed_address_bias_grad_norm"] = bias_grad
+                if "embed_address_bias_grad_norm" in extra:
+                    bias_grad = extra["embed_address_bias_grad_norm"]
                     extra["embed_address_bias_fraction"] = (
                         (bias_grad / grad_norm) ** 2 if grad_norm else 0.0
                     )

@@ -22,7 +22,7 @@ from HySparse2 import attention
 from HySparse2.optim import build_optimizers
 from scripts.architectures import ARCHITECTURES
 from scripts.prepare_data import sha256
-from scripts.train import batch_loss, git_info
+from scripts.train import batch_loss, git_info, separate_clip_metrics
 from scripts.training_data import Corpus
 
 ports = import_module("HySparse2-Loom.ports")
@@ -196,12 +196,17 @@ def decompose(model, optimizer_state, clip):
         params[names[p]]["clipped_ema_energy"] = state["exp_avg_sq"].sum(
             dtype=torch.float64
         ).item() / (1 - beta**step)
+    other = math.sqrt(math.fsum(r["grad_norm"] ** 2 for k, r in params.items() if k != BIAS))
+    bias_limit = optimizer_state.get("config", {}).get("loom_embed_bias_clip")
+    if bias_limit is None:
+        clipping = {"clip_multiplier": min(1.0, clip / (math.sqrt(total) + 1e-6))}
+    else:
+        clipping = separate_clip_metrics(params[BIAS]["grad_norm"], other, bias_limit, clip)
+        clipping["loom_embed_bias_clip"] = bias_limit
     return {
         "global_norm": math.sqrt(total),
-        "clip_multiplier": min(1.0, clip / (math.sqrt(total) + 1e-6)),
-        "excluding_address_bias_norm": math.sqrt(
-            math.fsum(r["grad_norm"] ** 2 for k, r in params.items() if k != BIAS)
-        ),
+        **clipping,
+        "excluding_address_bias_norm": other,
         "layers": groups(by_layer),
         "groups": groups(by_group),
         "parameters": params,

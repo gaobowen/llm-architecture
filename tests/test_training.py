@@ -1,6 +1,7 @@
 """Training invariants and a real CPU restart through the command-line entry point."""
 
 import json
+import math
 from dataclasses import replace
 
 import numpy as np
@@ -153,10 +154,17 @@ def test_budget_and_manifest_checks(data_dir):
 
 
 @pytest.mark.parametrize(
-    "architecture,normalize",
-    [("hysparse2", False), ("hysparse2-loom", False), ("hysparse2-loom", True)],
+    "architecture,normalize,bias_limit",
+    [
+        ("hysparse2", False, None),
+        ("hysparse2-loom", False, None),
+        ("hysparse2-loom", True, None),
+        ("hysparse2-loom", False, 0.125),
+    ],
 )
-def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, architecture, normalize):
+def test_resume_matches_uninterrupted_run(
+    data_dir, tmp_path, monkeypatch, architecture, normalize, bias_limit
+):
     # Keep the full stack of attention types, but avoid large checkpoints in CI.
     config_cls, _ = train.ARCHITECTURES[architecture]
     cfg = replace(
@@ -198,6 +206,10 @@ def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, archi
     elif architecture == "hysparse2":
         with pytest.raises(SystemExit):
             train.parse_args([*args, flag])
+        with pytest.raises(SystemExit):
+            train.parse_args([*args, "--loom-embed-bias-clip", "1"])
+    if bias_limit is not None:
+        args.extend(["--loom-embed-bias-clip", str(bias_limit)])
     full, split = tmp_path / "full", tmp_path / "split"
     train.main([*args, "--output-dir", str(full)])
     partial = [*args, "--output-dir", str(split)]
@@ -206,6 +218,8 @@ def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, archi
         opposite = [s for s in partial if s != flag] if normalize else [*partial, flag]
         with pytest.raises(ValueError, match="configuration"):
             train.main([*opposite, "--resume"])
+        with pytest.raises(ValueError, match="configuration"):
+            train.main([*partial, "--resume", "--loom-embed-bias-clip", "0.5"])
     with pytest.raises(FileExistsError, match="not empty"):
         train.main(partial)
     with pytest.raises(ValueError, match="configuration"):
@@ -220,6 +234,7 @@ def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, archi
         torch.load(folder / "latest.pt", weights_only=True) for folder in (full, split)
     ]
     assert actual["step"] == 4
+    assert actual["config"].get("loom_embed_bias_clip") == bias_limit
     if architecture == "hysparse2-loom":
         assert actual["config"]["model"].get("embed_address_norm") is (True if normalize else None)
         for r in steps:
@@ -227,6 +242,11 @@ def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, archi
             assert r["embed_address_bias_fraction"] == pytest.approx(
                 (r["embed_address_bias_grad_norm"] / r["grad_norm"]) ** 2
             )
+            if bias_limit is not None:
+                assert r["grad_norm"] == pytest.approx(
+                    math.hypot(r["embed_address_bias_grad_norm"], r["other_grad_norm"])
+                )
+                assert r["post_clip_grad_norm"] <= math.hypot(bias_limit, 1.0)
     torch.testing.assert_close(expected["model"], actual["model"], rtol=0, atol=0)
     torch.testing.assert_close(expected["cpu_rng"], actual["cpu_rng"])
     for key in ("muon", "adamw"):
@@ -234,6 +254,23 @@ def test_resume_matches_uninterrupted_run(data_dir, tmp_path, monkeypatch, archi
         assert actual[key]["param_groups"][0]["lr"] == pytest.approx(1e-4)
         assert expected[key]["param_groups"] == actual[key]["param_groups"]
         torch.testing.assert_close(expected[key]["state"], actual[key]["state"], rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "nan", "inf"])
+def test_invalid_bias_clip(bad):
+    with pytest.raises(SystemExit):
+        train.parse_args(
+            [
+                "--architecture",
+                "hysparse2-loom",
+                "--data-dir",
+                "unused",
+                "--output-dir",
+                "unused",
+                "--loom-embed-bias-clip",
+                bad,
+            ]
+        )
 
 
 def test_loom_zero_bias_ablation_is_isolated(data_dir, tmp_path, monkeypatch):

@@ -19,7 +19,7 @@ if not __package__:
 from HySparse2.optim import WSD, build_optimizers
 from scripts.architectures import ARCHITECTURES
 from scripts.prepare_data import sha256
-from scripts.train import git_info, restore_checkpoint, train_step, validate
+from scripts.train import LoomBiasClip, git_info, restore_checkpoint, train_step, validate
 from scripts.training_data import BatchLayout, Corpus
 
 BIAS = "model.embed_write.up.bias"
@@ -34,18 +34,25 @@ def freeze_at_zero(model):
     p.zero_()
 
 
-def gradient_stats(model, norm, clip):
-    """Recover individual norms from the uniformly clipped, unmodified .grad buffers."""
-    scale = min(1.0, clip / (norm + 1e-6))
+def gradient_stats(model, norm, clip, bias_clip=None):
+    """Recover individual norms using the actual scaling for each group."""
+    if bias_clip is None:
+        scale = min(1.0, clip / (norm + 1e-6))
+        clipping = {"clip_multiplier": scale}
+    else:
+        clipping = bias_clip.metrics()
+        scale = clipping["other_clip_multiplier"]
     named = {n: p.grad for n, p in model.named_parameters() if p.grad is not None}
     norms = torch.stack([g.norm() for g in named.values()]).double().cpu().tolist()
     values = {k: n / scale for k, n in zip(named, norms, strict=True)}
+    if bias_clip is not None:
+        values[BIAS] = clipping["embed_address_bias_grad_norm"]
     if not math.isclose(math.hypot(*values.values()), norm, rel_tol=2e-5, abs_tol=1e-7):
         raise RuntimeError("Gradient buffers changed during optimizer updates")
     bias_norm = values.get(BIAS, 0.0)
     return {
         "grad_norm": norm,
-        "clip_multiplier": scale,
+        **clipping,
         "bias_grad_norm": bias_norm,
         "other_norm": math.hypot(*(v for k, v in values.items() if k != BIAS)),
         "up_weight_norm": values["model.embed_write.up.weight"],
@@ -65,6 +72,9 @@ def branch(path, config, corpus, count, frozen, device, rank, log):
         raise ValueError("Invalid continuation length")
     if frozen:
         freeze_at_zero(raw)
+    bias_clip = None
+    if not frozen and "loom_embed_bias_clip" in config:
+        bias_clip = LoomBiasClip(raw, config["loom_embed_bias_clip"], config["grad_clip"])
     bias = raw.get_parameter(BIAS)
     cuda = device.type == "cuda"
     bf16 = config["precision"] == "bf16"
@@ -94,7 +104,17 @@ def branch(path, config, corpus, count, frozen, device, rank, log):
             torch.cuda.reset_peak_memory_stats(device)
         begin = time.perf_counter()
         loss, norm = train_step(
-            model, optimizers, lr, config["grad_clip"], corpus, layout, step, device, rank, bf16
+            model,
+            optimizers,
+            lr,
+            config["grad_clip"],
+            corpus,
+            layout,
+            step,
+            device,
+            rank,
+            bf16,
+            bias_clip=bias_clip,
         )
         if cuda:
             torch.cuda.synchronize(device)
@@ -119,7 +139,7 @@ def branch(path, config, corpus, count, frozen, device, rank, log):
                 tokens_per_second=layout.tokens_per_step / totals[:, 1].max().item(),
                 peak_bytes_per_rank=totals[:, 2].long().tolist(),
                 bias_l2_after_step=bias.detach().norm().item(),
-                **gradient_stats(raw, norm.item(), config["grad_clip"]),
+                **gradient_stats(raw, norm.item(), config["grad_clip"], bias_clip),
             )
         if count > 1 and offset in (1, 5, 10, count):
             evaluate(step)
