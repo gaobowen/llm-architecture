@@ -193,6 +193,11 @@ def save_checkpoint(path, config, step, model, optimizers):
 
 def restore_checkpoint(path, config, model, optimizers):
     state = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+    # Earlier resumes shared config with Optimizer.defaults. Loading the optimizer
+    # added this implicit PyTorch default to subsequent Muon checkpoints.
+    saved_muon = state["config"]["muon"]
+    if "differentiable" not in config["muon"] and saved_muon.get("differentiable") is False:
+        del saved_muon["differentiable"]
     if state["config"] != config:
         raise ValueError(
             "Checkpoint configuration or data manifest changed. Use the original run settings."
@@ -316,8 +321,9 @@ def train(args, device, rank, world_size):
         "layout": asdict(layout),
         "tokens_per_step": layout.tokens_per_step,
         "wsd": asdict(schedule),
-        "muon": optimizers[0].defaults,
-        "adamw": optimizers[1].defaults,
+        # Keep the run configuration independent of load_state_dict mutations.
+        "muon": optimizers[0].defaults.copy(),
+        "adamw": optimizers[1].defaults.copy(),
         "grad_clip": args.grad_clip,
         "seed": args.seed,
         "device": device.type,

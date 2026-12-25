@@ -224,16 +224,29 @@ def test_resume_matches_uninterrupted_run(
         train.main(partial)
     with pytest.raises(ValueError, match="configuration"):
         train.main([*partial, "--resume", "--lr", "0.002"])
+    train.main([*partial, "--resume", "--stop-after", "3"])
+    checkpoint = split / "latest.pt"
+    resumed = torch.load(checkpoint, weights_only=True)
+    expected = torch.load(full / "latest.pt", weights_only=True)
+    assert resumed["config"] == expected["config"]
+    if architecture == "hysparse2-loom" and not normalize and bias_limit is None:
+        # Older resumed runs serialized an extra default from Optimizer.__setstate__.
+        resumed["config"]["muon"]["differentiable"] = True
+        torch.save(resumed, checkpoint)
+        with pytest.raises(ValueError, match="configuration"):
+            train.main([*partial, "--resume"])
+        resumed["config"]["muon"]["differentiable"] = False
+        torch.save(resumed, checkpoint)
     train.main([*partial, "--resume"])
     records = [json.loads(line) for line in (split / "metrics.jsonl").read_text().splitlines()]
     steps = [r for r in records if r["event"] == "train"]
     assert [r["tokens"] for r in steps] == [64, 128, 192, 256]
     assert [r["lr"] for r in steps] == pytest.approx([5e-4, 1e-3, 1e-3, 1e-4])
-    assert [r["step"] for r in records if r["event"] == "validation"] == [2, 4]
-    expected, actual = [
-        torch.load(folder / "latest.pt", weights_only=True) for folder in (full, split)
-    ]
+    assert [r["step"] for r in records if r["event"] == "resume"] == [2, 3]
+    assert [r["step"] for r in records if r["event"] == "validation"] == [2, 3, 4]
+    actual = torch.load(checkpoint, weights_only=True)
     assert actual["step"] == 4
+    assert actual["config"] == expected["config"]
     assert actual["config"].get("loom_embed_bias_clip") == bias_limit
     if architecture == "hysparse2-loom":
         assert actual["config"]["model"].get("embed_address_norm") is (True if normalize else None)
