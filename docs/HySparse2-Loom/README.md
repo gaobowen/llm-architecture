@@ -6,6 +6,16 @@
 
 ## 实验记录
 
+[全量训练对比](full-training.md) · [损失曲线](full-convergence.png) · [梯度与吞吐曲线](full-performance.png) · [679 个区间 CSV](full-training.csv) · [训练汇总 JSON](full-training.json)
+
+两组各完成 67,857 步。Loom 沿用原始全局梯度裁剪，末步固定切片验证损失从 2.25294 降至 2.23817，训练吞吐低 0.99%，峰值分配显存低 5.61%。
+
+[最终模型评测与基线对比](evaluation/README.md) · [长上下文曲线](evaluation/context.png) · [配对统计](evaluation/paired.json) · [8 卡复跑命令](../../README.md#复跑-loom-最终模型评测)
+
+在 156,064,037 个目标的完整验证集上，HySparse2 和 Loom 的 PPL 分别为 9.1314、8.9913。报告同时比较分领域 PPL、两种前向模式的 MQAR、RULER、PG-19 及四项零样本选择题。
+
+### 早期实验
+
 [前 100 步对照报告](first-100.md) · [四项训练曲线](first-100.png) · [逐步指标 CSV](first-100.csv) · [汇总 JSON](first-100.json)
 
 第 100 步时，Loom 记录到的训练分配显存峰值低 5.70%，8 卡吞吐低 1.77%，验证损失高 0.1847。训练机定期将后续指标写入运行目录的 `train/comparison.csv` 和 `train/comparison.json`。
@@ -68,4 +78,4 @@
 
 WSD 预热 1,357 步，峰值学习率 0.001，最后 13,571 步衰减到 0.0001。梯度裁剪阈值为 1.0。每 100 步及末步验证并保存，验证固定取开头 196,608 个目标。该结果与[完整验证集](../HySparse2/evaluation/perplexity.md)的评测范围不同。
 
-数据清单 SHA-256 为 `a6b649f342e53252dbd65f660106d6a6d07ac6f8840a743b3e7a91aa1cffd1a9`。基线训练提交为 `b5528ac9a927fec14c201881297d9bc9f1aa750a`，Loom 全量训练提交为 `ab7aadc3d518dab1912a8800830f0a001bcec320`。运行时两边工作区均干净。
+数据清单 SHA-256 为 `a6b649f342e53252dbd65f660106d6a6d07ac6f8840a743b3e7a91aa1cffd1a9`。基线训练提交为 `b5528ac`。Loom 由 `ab7aadc` 启动，第 500、2,000 步后分别用 `2602584`、`bbf7658` 恢复，详见[完整版本记录](full-training.json)。各次启动时工作区均干净。

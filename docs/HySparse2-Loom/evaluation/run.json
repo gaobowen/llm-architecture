@@ -1,0 +1,42 @@
+{
+  "run": "eval-loom-305m-bbf7658-20261229",
+  "gpu": "8 x NVIDIA A100-SXM4-40GB",
+  "revision": "bbf7658c86d738ed523ec33eeb9e042c2c2ca95e",
+  "checkpoint_sha256": "375bfc70b4e7504e3614c988685e1c93dd81af8af50f7668a28a04039541ee6d",
+  "start_utc": "2026-12-29T10:29:29Z",
+  "end_utc": "2026-12-29T11:57:44Z",
+  "exit_code": 0,
+  "stages": {
+    "perplexity": {
+      "start_utc": "2026-12-29T10:29:38Z",
+      "end_utc": "2026-12-29T10:49:40Z",
+      "wall_seconds": 1202.0,
+      "exit_code": 0
+    },
+    "mqar": {
+      "start_utc": "2026-12-29T10:49:40Z",
+      "end_utc": "2026-12-29T10:52:59Z",
+      "wall_seconds": 199.0,
+      "exit_code": 0
+    },
+    "mqar-cached": {
+      "start_utc": "2026-12-29T10:52:59Z",
+      "end_utc": "2026-12-29T10:56:19Z",
+      "wall_seconds": 200.0,
+      "exit_code": 0
+    },
+    "ruler": {
+      "start_utc": "2026-12-29T10:56:19Z",
+      "end_utc": "2026-12-29T11:07:00Z",
+      "wall_seconds": 641.0,
+      "exit_code": 0
+    },
+    "likelihood": {
+      "start_utc": "2026-12-29T11:07:00Z",
+      "end_utc": "2026-12-29T11:57:08Z",
+      "wall_seconds": 3008.0,
+      "exit_code": 0
+    }
+  },
+  "wall_seconds": 5295.0
+}

@@ -189,6 +189,47 @@ nohup bash HySparse2-Loom/train.sh "$RUN" >"$RUN.out" 2>&1 </dev/null &
 - 每分钟自动更新 `$RUN/train/comparison.json` 和 `comparison.csv`，退出时再更新一次。两组数据、步数预算、学习率、批次、优化器、验证设置必须对齐。损失取最近至多 100 步均值，吞吐取起点到当前步的总目标数除以训练循环总时间，峰值显存取所有卡和所有已记录步骤的最大值。验证差值为 Loom 减基线，只有同一步均有验证结果时才计算。
 - 重算对比可执行 `python3 HySparse2-Loom/compare.py --baseline "$BASELINE" --run "$RUN/train"`。对已保存的 Loom 检查点做 PPL、MQAR、RULER 或似然评测时，使用 `--adapter hysparse2-loom --checkpoint "$RUN/train/latest.pt"` 并指定新的评测输出目录。
 
+[全量训练对比与曲线](docs/HySparse2-Loom/full-training.md)和[最终模型评测](docs/HySparse2-Loom/evaluation/README.md)记录了两组第 67,857 步的结果。完整验证集上，原 HySparse2 和 Loom 的 PPL 分别为 9.1314 和 8.9913。
+
+### 复跑 Loom 最终模型评测
+
+先准备[验证数据](#评测完整验证集和分领域-ppl)、[RULER](#准备评测数据) 和 [PG-19 与选择题](#pg-19-和选择题似然评测)。以下 Bash 命令使用本轮从第 2,000 步续训的目录。更换检查点时修改 `CK`，每次运行使用独立输出目录。
+
+```bash
+(
+  set -euo pipefail
+  export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+  CK=runs/hysparse2-loom-305m-global-full/train/latest.pt
+  OUT="runs/eval-loom-$(date +%Y%m%d-%H%M%S)"
+  mkdir "$OUT"
+  run_loom_evaluation() {
+    local stage=$1 script=$2
+    shift 2
+    uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+      "scripts/$script" --adapter hysparse2-loom --device cuda --precision bf16 \
+      --checkpoint "$CK" --output-dir "$OUT/$stage" "$@" 2>&1 | tee "$OUT/$stage.log"
+  }
+  run_loom_evaluation perplexity evaluate.py --data-dir "$DATA_DIR/processed/smollm2" \
+    --batch-size 4 --log-every 100
+  for mode in full cached; do
+    stage=mqar
+    if [[ $mode == cached ]]; then stage=mqar-cached; fi
+    run_loom_evaluation "$stage" evaluate_mqar.py --forward-mode "$mode" \
+      --lengths 2048 4096 8192 16384 --pairs 64 --sequences 512 --seed 42 --batch-size 2
+  done
+  run_loom_evaluation ruler evaluate_ruler.py --data-dir "$DATA_DIR/benchmarks/hysparse2-v1/ruler" \
+    --batch-size 16 --max-gap 32
+  run_loom_evaluation likelihood evaluate_likelihood.py --data-dir "$DATA_DIR/benchmarks/likelihood-v1/prepared" \
+    --lengths 2048 4096 8192 16384 --stride 1024 --batch-size 64 --pg-batch-size 4
+  export UV_PROJECT_ENVIRONMENT="$PWD/runs/venv-benchmarks"
+  uv run --locked --offline --no-dev --extra benchmarks python scripts/analyze_ruler.py \
+    --data-dir "$DATA_DIR/benchmarks/hysparse2-v1/ruler" --run-dir "$OUT/ruler" > "$OUT/ruler/diagnostics.json"
+  uv run --locked --offline --no-dev --extra benchmarks python scripts/analyze_likelihood.py \
+    --data-dir "$DATA_DIR/benchmarks/likelihood-v1/prepared" --run-dir "$OUT/likelihood" \
+    --books-csv "$OUT/likelihood/pg19-books.csv" > "$OUT/likelihood/diagnostics.json"
+)
+```
+
 ### 单独裁剪嵌入写地址偏置
 
 在原 Loom 上启用 `--loom-embed-bias-clip 1.0`，将 `model.embed_write.up.bias` 的 128 个参数作为一组，其余所有参数作为另一组。DDP 完成同步与梯度累积后，各组只裁剪一次。偏置组使用指定阈值，其他参数共用 `--grad-clip` 的阈值。省略该选项时，全模型仍共用一个裁剪系数。

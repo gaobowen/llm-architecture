@@ -1,0 +1,75 @@
+{
+  "overall": {
+    "tokens": 156064037,
+    "nll_sum": 342756394.26014316,
+    "loss": 2.1962548249353766,
+    "ppl": 8.99127645891352
+  },
+  "by_source": {
+    "fineweb": {
+      "tokens": 100860032,
+      "nll_sum": 270532721.20498145,
+      "loss": 2.682258926955144,
+      "ppl": 14.618077196355358
+    },
+    "finemath": {
+      "tokens": 20438749,
+      "nll_sum": 34196868.17683881,
+      "loss": 1.6731390055643234,
+      "ppl": 5.328868920200676
+    },
+    "codeparrot": {
+      "tokens": 34765256,
+      "nll_sum": 38026804.8783229,
+      "loss": 1.0938163342827938,
+      "ppl": 2.9856465835215182
+    }
+  },
+  "training_prefix": {
+    "tokens": 196608,
+    "nll_sum": 440042.5849773228,
+    "loss": 2.2381723275620664,
+    "ppl": 9.37617903387349
+  },
+  "config": {
+    "git": {
+      "commit": "bbf7658c86d738ed523ec33eeb9e042c2c2ca95e",
+      "dirty": false
+    },
+    "adapter": "hysparse2-loom",
+    "checkpoint_sha256": "375bfc70b4e7504e3614c988685e1c93dd81af8af50f7668a28a04039541ee6d",
+    "checkpoint_step": 67857,
+    "manifest_sha256": "a6b649f342e53252dbd65f660106d6a6d07ac6f8840a743b3e7a91aa1cffd1a9",
+    "torch_version": "2.12.1+cu126",
+    "device": "cuda",
+    "precision": "bf16",
+    "seq_len": 2048,
+    "batch_size": 4,
+    "world_size": 8,
+    "targets": 156064037,
+    "batches": 2382,
+    "prefix_targets": 196608
+  },
+  "elapsed_seconds": 1189.6771813598461,
+  "tokens_per_second": 131181.83608566225,
+  "tokens_per_rank": [
+    19513344,
+    19513344,
+    19511589,
+    19505152,
+    19505152,
+    19505152,
+    19505152,
+    19505152
+  ],
+  "peak_bytes_per_rank": [
+    5258351616,
+    5258351616,
+    5258351616,
+    5258351616,
+    5258351616,
+    5258351616,
+    5258351616,
+    5258351616
+  ]
+}
