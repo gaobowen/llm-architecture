@@ -6,6 +6,8 @@
 
 ## 实验记录
 
+[多目标检索诊断](multitarget/README.md) · [证据和生成对照图](multitarget/diagnosis.png) · [逐题指标](multitarget/questions.csv) · [分任务统计和配对区间](multitarget/summary.json)
+
 [P4 Hybrid Loom 305M 三组训练对比](hybrid-p4/README.md) · [损失与梯度](hybrid-p4/training.png) · [吞吐与显存](hybrid-p4/performance.png) · [逐步指标](hybrid-p4/steps.csv) · [汇总](hybrid-p4/summary.json)
 
 [P3 端口融合与数值一致性](inference-p3/README.md) · [融合收益](inference-p3/gains.png) · [逐卡数据](inference-p3/results.json)

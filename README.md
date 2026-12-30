@@ -230,6 +230,37 @@ nohup bash HySparse2-Loom/train.sh "$RUN" >"$RUN.out" 2>&1 </dev/null &
 )
 ```
 
+### RULER 多目标检索诊断
+
+[诊断报告和逐题数据](docs/HySparse2-Loom/multitarget/README.md)覆盖单键多值和多键多查询。使用上次评测的权重、题库和逐题输出。运行前会校验它们与仓库中两份 `evaluation/ruler.json` 的摘要一致。下列路径均相对仓库根目录，`DATA_DIR` 指向数据根目录。
+
+```bash
+(
+  set -euo pipefail
+  export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+  export TOKENIZERS_PARALLELISM=false
+  OUT="runs/multitarget-$(date +%Y%m%d-%H%M%S)"
+  run_diagnosis() {
+    uv run --locked --offline --no-sync --extra cu126 torchrun --standalone --nproc-per-node=8 \
+      scripts/diagnose_multitarget.py --device cuda --precision bf16 \
+      --data-dir "$DATA_DIR/benchmarks/hysparse2-v1/ruler" \
+      --adapter "$1" --checkpoint "$2" --archive "$3" --output-dir "$OUT/$4/$1" "$5"
+  }
+  for stage in probes separators; do
+    option=--generate-lists
+    if [[ "$stage" == separators ]]; then option=--separator; fi
+    run_diagnosis hysparse2 runs/hysparse2-305m-full/latest.pt \
+      runs/ruler-hysparse2-305m-800cf58-20261222/eval "$stage" "$option"
+    run_diagnosis hysparse2-loom runs/hysparse2-loom-305m-global-full/train/latest.pt \
+      runs/eval-loom-305m-bbf7658-20261229/ruler "$stage" "$option"
+  done
+  uv run --locked --offline --no-sync --extra cu126 python scripts/analyze_multitarget.py \
+    --probes "$OUT/probes" --separators "$OUT/separators" --output-dir "$OUT/analysis"
+)
+```
+
+`--generate-lists` 执行证据与读取干预，并独立生成四个七位数字。`--separator` 按历史批次配对生成，只干预第一个数字后的分隔符。保留原生 BF16 动态缓存路径。调试可加 `--lengths 2048 --samples 4`，最终汇总要求两模型、四档长度、每项 100 题的完整记录。
+
 ### Loom 预填充性能对照
 
 [8 卡实测报告与曲线](docs/HySparse2-Loom/prefill-p0/README.md)记录了同一 Loom 检查点优化前后的性能。16K、每卡 1 条时，8 卡预填充吞吐从 57,775 提至 430,579 tokens/s，首 token 延迟从 2,304.3 降至 342.3 ms。MQAR、RULER 和 PG-19 的四档逐样本文件均与优化前一致。

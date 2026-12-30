@@ -136,3 +136,50 @@ def test_separator_preserves_prompt_and_other_tokens():
         streams[2][:15],
     ]
     assert wrapper.changed.tolist() == [True, True, False]
+
+
+def test_distant_coverage_masks_local_and_previous():
+    import numpy as np
+
+    from scripts.analyze_multitarget import probe_metrics
+
+    # One near value, three distant. Each distant value can be new on three rows.
+    cover = np.ones((2, 5, 4, 7), int)
+    cover[:, 1, 0, 0] = 0  # already supplied
+    cover[:, 2, 0, 0] = 0  # missing in both
+    cover[0, 2, 1, 1] = 0
+    cover[:, :, 3, :] = 0  # local
+    row = {
+        "inputs": 2048,
+        "positions": [10, 20, 30, 2000],
+        "coverage": cover,
+        "anchor": np.zeros((2, 5, 4)),
+        "sparse": np.zeros((10, 5, 4)),
+        "digit": np.zeros((16, 2)),
+    }
+    for mode in ("clean", "include", "remove", "boost"):
+        row[mode] = {
+            "first_hit": [1, 0, 0, 0],
+            "second_hit": np.eye(4, dtype=bool),
+            "second_lp": np.eye(4),
+            "comma": [True] * 4,
+        }
+    x = probe_metrics(row)
+    assert x["distant_groups"] == 9 and x["full_new_count"] == 8
+    assert x["clean_repeat"] == 1 and x["clean_new"] == 0
+
+
+def test_paired_interval_preserves_question_pairing():
+    from collections import defaultdict
+
+    import numpy as np
+
+    from scripts.analyze_multitarget import intervals
+
+    original = np.linspace(0, 0.5, 200)
+    base = defaultdict(lambda: original)
+    candidate = defaultdict(lambda: original)
+    candidate["separator_score"] = original + 0.25
+    result = intervals([base, candidate])
+    assert result["separator_gain_loom_minus_base_score"]["ci95_pp"] == [25, 25]
+    assert result["loom_minus_base_free_two"]["ci95_pp"] == [0, 0]
