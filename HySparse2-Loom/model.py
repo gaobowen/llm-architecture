@@ -65,6 +65,11 @@ class LoomCache(HySparse2Cache):
     previous: tuple[Tensor, ...]
 
 
+def _query_tail(length, needed, chunk):
+    """Drop only complete query tiles, preserving the original last partial tile."""
+    return length - max(0, (length - needed) // chunk) * chunk
+
+
 class Layer(nn.Module):
     def __init__(self, cfg, kind, last=False):
         super().__init__()
@@ -103,7 +108,9 @@ class Layer(nn.Module):
             torch.cat((kr, k[..., cfg.rope_dim :]), -1),
         )
 
-    def forward(self, state, previous=None, *, start=0, past=None, kv=None, indices=None):
+    def forward(
+        self, state, previous=None, *, start=0, past=None, kv=None, indices=None, query_tail=None
+    ):
         x, memory = state
         hidden = self.attn_norm(x)
         shifted = self.shift(hidden, memory, previous)
@@ -114,15 +121,26 @@ class Layer(nn.Module):
                 q, k = self._rotary(hidden, q, k, start)
             kv = _append((k, v), past)
         k, v = kv
+        # Keep all KV and absolute RoPE positions. The attention kernels align
+        # shorter Q to the right edge of the visible KV.
+        if query_tail is not None:
+            q = q[:, -query_tail:]
         if self.kind == "local":
             indices = window_indices(q, k.size(1), self.cfg.window_size)
         if self.kind in ("local", "sparse"):
             heads = selected_attention(q, k, v, indices, self.sink, self.cfg)
-            heads = heads * self.gate(hidden).sigmoid().view_as(heads)
         else:
             heads = full_attention(q, k, v, self.cfg)
             if self.kind == "anchor":
                 indices = select_indices(q, k, self.cfg)
+        if query_tail is not None and query_tail < x.size(1):
+            # Only unused prefix outputs are placeholders. Preserve projection
+            # and FFN shapes to avoid changing BF16 GEMM reductions.
+            padded = torch.zeros_like(bypass, dtype=heads.dtype)
+            padded[:, -query_tail:] = heads
+            heads = padded
+        if self.kind in ("local", "sparse"):
+            heads = heads * self.gate(hidden).sigmoid().view_as(heads)
         heads = heads + bypass
         x = x + self.out_proj(heads.flatten(-2))
         ffn_input = self.ffn_norm(x)
@@ -145,10 +163,14 @@ class CrossBlock(nn.Module):
             Layer(cfg, "sparse", last=last and i == n - 1) for i in range(n)
         )
 
-    def forward(self, state, kv, remember):
-        state, indices = self.anchor(state, remember(state), kv=kv)
+    def forward(self, state, kv, remember, *, query_tail=None):
+        state, indices = self.anchor(state, remember(state), kv=kv, query_tail=query_tail)
         for layer in self.sparse_layers:
-            state, _ = layer(state, remember(state), kv=kv, indices=indices)
+            previous = remember(state)
+            if query_tail is not None and not layer.write:
+                # The final layer only consumes memory. Its input is now cached.
+                break
+            state, _ = layer(state, previous, kv=kv, indices=indices, query_tail=query_tail)
         return state
 
 
@@ -168,7 +190,7 @@ class LoomModel(nn.Module):
         )
         self.norm = nn.RMSNorm(cfg.hidden_size, eps=cfg.norm_eps)
 
-    def forward(self, input_ids, *, cache=None, use_cache=False, last_token_only=False):
+    def _run(self, input_ids, cache, *, use_cache, prefill_only):
         cfg = self.config
         if input_ids.ndim != 2 or min(input_ids.shape) < 1:
             raise ValueError("Expected a nonempty [batch, time] input")
@@ -191,9 +213,23 @@ class LoomModel(nn.Module):
                 previous.append(state[1][:, -1:].clone())
             return next(history) if history is not None else None
 
+        # With bridge KV fixed, each cross layer can reach one position back
+        # via Shift. We retain enough positions to cache every layer's last input.
+        depth = cfg.num_layers - len(self.self_decoder)
+        length = input_ids.size(1)
         for i, layer in enumerate(self.self_decoder):
             past = cache.self_kv[i] if cache else None
-            state, pair, inputs = layer(state, remember(state), start=start, past=past)
+            tail = None
+            if prefill_only and i >= cfg.self_window_layers:
+                # Each remaining local layer reaches W-1 positions back, plus
+                # one for the Shift feeding its K/V. Earlier layers feed all KV.
+                remaining = len(self.self_decoder) - i - 1
+                tail = _query_tail(
+                    length, depth + remaining * cfg.window_size, cfg.query_chunk_size
+                )
+            state, pair, inputs = layer(
+                state, remember(state), start=start, past=past, query_tail=tail
+            )
             if layer.kind == "full":
                 # The bridge uses the full layer's input and its normalized shifted M.
                 source = inputs
@@ -201,20 +237,24 @@ class LoomModel(nn.Module):
                 if layer.kind == "local" and pair[0].size(1) > cfg.window_size:
                     pair = tuple(t[:, -cfg.window_size :].clone() for t in pair)
                 self_kv.append(pair)
+        cross_tail = _query_tail(length, depth, cfg.query_chunk_size) if prefill_only else None
         for i, block in enumerate(self.cross_decoder):
             _, _, pair = block.anchor.bridge(*source)
             kv = _append(pair, cache.cross_kv[i] if cache else None)
-            state = block(state, kv, remember)
+            state = block(state, kv, remember, query_tail=cross_tail)
             if use_cache:
                 cross_kv.append(kv)
         present = LoomCache(tuple(self_kv), tuple(cross_kv), tuple(previous)) if use_cache else None
-        x = state[0]
+        return state[0], present
+
+    def forward(self, input_ids, *, cache=None, use_cache=False, last_token_only=False):
+        x, present = self._run(input_ids, cache, use_cache=use_cache, prefill_only=False)
         return self.norm(x[:, -1:] if last_token_only else x), present
 
     @torch.no_grad()
     def prefill(self, input_ids, cache=None):
-        # Cross-layer shifts also need their own preceding token at decode time.
-        return self(input_ids, cache=cache, use_cache=True)[1]
+        """Build the complete cache without computing unused prefix attention."""
+        return self._run(input_ids, cache, use_cache=True, prefill_only=True)[1]
 
 
 class LoomForCausalLM(HySparse2ForCausalLM):

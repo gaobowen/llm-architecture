@@ -282,3 +282,83 @@ def test_loom_independent_bias_clipping(model, bias_norm, other_norm):
     assert s["embed_address_bias_clip_multiplier"] == pytest.approx(
         min(1.0, 0.5 / (bias_norm + 1e-6))
     )
+
+
+@pytest.mark.parametrize("sparse,windows", [(2, 1), (5, 5), (1, 0)])
+@pytest.mark.parametrize("bf16", [False, True])
+@torch.inference_mode()
+def test_prefill_tail_matches_all_cached_tensors(model, sparse, windows, bf16):
+    from scripts.benchmark_loom_prefill import cache_tensors
+
+    # Non-divisible window/chunk sizes and a short first chunk of a new prefix.
+    cfg = replace(model.config, sparse_layers_per_block=sparse, self_window_layers=windows)
+    model = LoomForCausalLM(cfg).eval()
+    ids = torch.randint(0, cfg.vocab_size, (2, 94))
+    old = new = None
+    start = 0
+    with torch.autocast("cpu", dtype=torch.bfloat16, enabled=bf16):
+        for end in (1, 5, 30, 31, 43, 91):
+            block = ids[:, start:end]
+            _, old = model.model(block, use_cache=True, cache=old)
+            new = model.prefill(block, new)
+            assert new.length == old.length == end
+            assert len(new.previous) == cfg.num_layers
+            for a, b in zip(cache_tensors(old), cache_tensors(new), strict=True):
+                torch.testing.assert_close(a, b, atol=0, rtol=0)
+            after = ids[:, end : end + 3]
+            torch.testing.assert_close(
+                model(after, cache=old).logits, model(after, cache=new).logits, atol=0, rtol=0
+            )
+            start = end
+
+
+@torch.inference_mode()
+def test_prefill_trims_attention_queries_only(model, monkeypatch):
+    impl = import_module("HySparse2-Loom.model")
+    sizes = []
+    for name in ("selected_attention", "full_attention", "select_indices"):
+        original = getattr(impl, name)
+
+        def observe(q, k, *args, fn=original, op=name):
+            sizes.append((op, q.size(1), k.size(1)))
+            return fn(q, k, *args)
+
+        monkeypatch.setattr(impl, name, observe)
+    ids = torch.randint(0, 59, (2, 49))
+    model.prefill(ids)
+    # Six cross layers, four-token window, six-query tiles. Keep 7 and 13.
+    assert sizes == [
+        ("selected_attention", 49, 49),
+        ("full_attention", 13, 49),
+        ("selected_attention", 7, 49),
+        ("full_attention", 7, 49),
+        ("select_indices", 7, 49),
+        ("selected_attention", 7, 49),
+        ("selected_attention", 7, 49),
+        ("full_attention", 7, 49),
+        ("select_indices", 7, 49),
+        ("selected_attention", 7, 49),
+    ]
+    sizes.clear()
+    model(ids, use_cache=True)
+    assert all(q == k == 49 for _, q, k in sizes)
+    assert len(sizes) == model.config.num_layers + model.config.num_cross_blocks
+
+
+def test_prefill_metrics_use_slowest_rank_and_separate_peaks():
+    from scripts.benchmark_loom_prefill import summarize
+
+    def sample(t):
+        return {
+            "prefill_ms": t,
+            "ttft_ms": t + 10,
+            "prefill_peak_bytes": t * 2,
+            "peak_bytes": t * 3,
+        }
+
+    ranks = [{"p0": [sample(1), sample(7)]}, {"p0": [sample(3), sample(2)]}]
+    result = summarize(ranks, "p0", length=101, batch=2)
+    assert result["tokens_per_second"] == 80_000
+    assert result["ttft_ms"] == 15
+    assert result["prefill_peak_bytes_per_rank"] == [14, 6]
+    assert result["peak_bytes_per_rank"] == [21, 9]

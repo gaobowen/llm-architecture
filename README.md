@@ -230,6 +230,21 @@ nohup bash HySparse2-Loom/train.sh "$RUN" >"$RUN.out" 2>&1 </dev/null &
 )
 ```
 
+### Loom 预填充性能对照
+
+Loom 的 `prefill()` 默认启用 P0。用同一份权重交替测量优化前的完整主干前向与 P0，每次使用已载入 GPU 的同一批验证集提示。每卡批量 1 和 4，先核对缓存与首 token 的 logits，再各测 6 次。以下命令在仓库根目录运行。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2
+uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  scripts/benchmark_loom_prefill.py --data-dir "$DATA_DIR/processed/smollm2" \
+  --checkpoint runs/hysparse2-loom-305m-global-full/train/latest.pt \
+  --output-dir "runs/loom-prefill-$(date +%Y%m%d-%H%M%S)" \
+  --lengths 2048 4096 8192 16384 --batch-sizes 1 4 --repeats 6
+```
+
+与生成接口相同，长度为 L 的提示先预填充前 L−1 个 token，再用末 token 解码并取 argmax。每轮按最慢进程统计预填充时间和首 token 延迟，汇总取中位数。吞吐用全局预填充 token 数除以预填充时间。输出 `results.json` 保留逐卡测量值、数值一致性检查、纯预填充和截至首 token 的 PyTorch 峰值分配量。复跑上节评测时，MQAR 的 `cached`、RULER 和 PG-19 会使用 P0，MQAR 的 `full` 可作为对照。
+
 ### 单独裁剪嵌入写地址偏置
 
 在原 Loom 上启用 `--loom-embed-bias-clip 1.0`，将 `model.embed_write.up.bias` 的 128 个参数作为一组，其余所有参数作为另一组。DDP 完成同步与梯度累积后，各组只裁剪一次。偏置组使用指定阈值，其他参数共用 `--grad-clip` 的阈值。省略该选项时，全模型仍共用一个裁剪系数。
