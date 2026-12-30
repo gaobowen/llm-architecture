@@ -73,3 +73,41 @@ def test_probe(name):
             False,
             True,
         )
+
+
+@pytest.mark.parametrize("name", ["hysparse2", "hysparse2-loom"])
+def test_lists(name):
+    from evaluation.adapters import ADAPTERS
+    from evaluation.number_lists import generate_lists, score_lists
+
+    cfg, cls = ARCHITECTURES[name]
+    adapter = ADAPTERS[name].__new__(ADAPTERS[name])
+    adapter.model = cls(cfg.tiny(vocab_size=128)).eval()
+    outputs = generate_lists(adapter, Chars(), "?" * 75, torch.device("cpu"), False)
+    assert outputs["beam"][0] == outputs["unique"][0]
+    assert all(len(num) == 7 for nums in outputs.values() for num in nums)
+    assert len(set(outputs["unique"])) == 4
+    assert score_lists(outputs, outputs["unique"])["unique"]["hits"] == 4
+
+
+def test_beam_search_and_uniqueness():
+    from evaluation.number_lists import generate_lists
+    from HySparse2.model import HySparse2Cache
+
+    class Toy:
+        def prefill(self, x):
+            return HySparse2Cache((), ())
+
+        def decode(self, x, cache):
+            logits = torch.full((len(x), 128), -100.0)
+            logits[:, 48:58] = 0
+            # Top digit '1' has an uncertain continuation. Lower-ranked '2' is stable.
+            logits[x[:, -1] == 32, 49] = 2
+            logits[x[:, -1] == 32, 50] = 1.9
+            logits[x[:, -1] == 50, 50] = 10
+            return logits, cache
+
+    r = generate_lists(Toy(), Chars(), "???", torch.device("cpu"), False)
+    assert r["greedy"][0].startswith("1")
+    assert r["beam"] == ["2222222"] * 4
+    assert r["unique"][0] == "2222222" and len(set(r["unique"])) == 4

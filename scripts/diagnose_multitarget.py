@@ -15,6 +15,7 @@ from evaluation import ruler
 from evaluation.adapters import ADAPTERS
 from evaluation.batching import atomic_json, atomic_text, run_batches
 from evaluation.multitarget import MODES, TASKS, diagnose, generation
+from evaluation.number_lists import generate_lists, score_lists
 from evaluation.runtime import add_runtime_args, prepare_output, run_distributed
 from scripts.prepare_data import load_tokenizer, sha256
 from scripts.train import git_info
@@ -91,6 +92,7 @@ def evaluate(args, device, rank, world):
         lengths=args.lengths,
         tasks=TASKS,
         modes=MODES,
+        generate_lists=args.generate_lists,
         reference_sha256=sha256(reference),
         device=str(device.type),
         gpu=torch.cuda.get_device_name(device) if device.type == "cuda" else None,
@@ -109,6 +111,12 @@ def evaluate(args, device, rank, world):
             nonlocal first
             ex = batch[0]
             result = diagnose(adapter, ex, tokenizer, device, args.precision == "bf16", first)
+            if args.generate_lists:
+                # Use only the original prompt. Score after committing all four slots.
+                outputs = generate_lists(
+                    adapter, tokenizer, ex.prompt, device, args.precision == "bf16"
+                )
+                result["lists"] = score_lists(outputs, ex.references)
             result.update(
                 length=length,
                 task=ex.task,
@@ -155,6 +163,11 @@ def main():
     )
     parser.add_argument("--lengths", type=int, nargs="+", default=[2048, 4096, 8192, 16384])
     parser.add_argument("--samples", type=int, help="Per-task prefix for smoke tests")
+    parser.add_argument(
+        "--generate-lists",
+        action="store_true",
+        help="Also decode four numbers without reference inputs",
+    )
     args = parser.parse_args()
     if (
         args.adapter not in ("hysparse2", "hysparse2-loom")
