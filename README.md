@@ -364,6 +364,15 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
   --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100
 ```
 
+复现 [GR、原版和全层 Loom 的 2,000 步对比](docs/HySparse2-GR/README.md)时，使用两组原始训练日志和上面的 GR 日志。脚本核对 GR 仅替换残差、数据清单与训练配置一致，并对齐每一步的学习率、累计 token 及验证位置。
+
+```bash
+python3 HySparse2-Loom/compare_hybrid.py --steps 2000 \
+  --baseline runs/hysparse2-305m-full \
+  --loom runs/hysparse2-loom-305m-global-full/train \
+  --gr "$RUN/train" --output-dir "$RUN/comparison"
+```
+
 ### P4 Hybrid Loom 305M
 
 `hysparse2-hybrid-loom` 在第 6 层全注意力和第 12、18 层锚点使用 Loom，另外 10 层局部注意力和 10 层稀疏注意力沿用四路 `mhc_identity`。Loom 读取流均值并向各路加回相同的向量增量。矩阵记忆在第 6 层初始化，跨过 mHC 层传到锚点。第 18 层只读取记忆。最后一个锚点的向量 FFN 宽度为 2,864，总参数量 305,369,150。使用 `--adapter hysparse2-hybrid-loom` 加载该架构的检查点。

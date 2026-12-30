@@ -1,4 +1,4 @@
-"""Align the original mHC, full Loom and hybrid runs by optimizer step and token count."""
+"""Align mHC, full Loom and a Hybrid Loom or GR run by optimizer step and token count."""
 
 import argparse
 import csv
@@ -36,26 +36,32 @@ def window(updates, first, last, cfg):
     }
 
 
-def compare(baseline, loom, hybrid, steps):
+def compare(baseline, loom, candidate, steps, *, gr=False):
+    name = "gr" if gr else "hybrid"
+    expected = "hysparse2-gr" if gr else "hysparse2-hybrid-loom"
     runs = {
-        k: read_run(path)
-        for k, path in (("baseline", baseline), ("loom", loom), ("hybrid", hybrid))
+        k: read_run(path) for k, path in (("baseline", baseline), ("loom", loom), (name, candidate))
     }
     a, b, h = (config for config, _, _ in runs.values())
-    if (
-        a.get("architecture", "hysparse2") != "hysparse2"
-        or h.get("architecture") != "hysparse2-hybrid-loom"
-    ):
-        raise ValueError("Expected HySparse2 baseline and Hybrid Loom candidate")
+    if a.get("architecture", "hysparse2") != "hysparse2" or h.get("architecture") != expected:
+        raise ValueError(f"Expected HySparse2 baseline and {expected} candidate")
     validate_pair(a, b)
     validate_protocol(a, h)
-    if any(h["model"][k] != v for k, v in a["model"].items()):
-        raise ValueError("Hybrid mHC layout or FFN differs from baseline")
-    for k in ("memory_slots", "memory_intermediate_size", "port_width"):
-        if h["model"][k] != b["model"][k]:
-            raise ValueError(f"Hybrid Loom size mismatch: {k}")
-    if h["model"]["loom_intermediate_size"] != b["model"]["intermediate_size"]:
-        raise ValueError("Hybrid Loom FFN size differs")
+    if gr:
+        if a["model"]["residual_mode"] != "mhc_identity" or h["model"] != {
+            **a["model"],
+            "residual_mode": "gr",
+            "gr_rank": 2,
+        }:
+            raise ValueError("Expected the rank-2 GR substitution only")
+    else:
+        if any(h["model"][k] != v for k, v in a["model"].items()):
+            raise ValueError("Hybrid mHC layout or FFN differs from baseline")
+        for k in ("memory_slots", "memory_intermediate_size", "port_width"):
+            if h["model"][k] != b["model"][k]:
+                raise ValueError(f"Hybrid Loom size mismatch: {k}")
+        if h["model"]["loom_intermediate_size"] != b["model"]["intermediate_size"]:
+            raise ValueError("Hybrid Loom FFN size differs")
     if b["model"].get("embed_address_norm", False) or any(
         cfg.get("loom_embed_bias_clip") is not None for cfg, _, _ in runs.values()
     ):
@@ -110,11 +116,16 @@ def compare(baseline, loom, hybrid, steps):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("baseline", "loom", "hybrid", "output-dir"):
+    for name in ("baseline", "loom", "output-dir"):
         parser.add_argument("--" + name, type=Path, required=True)
+    candidate = parser.add_mutually_exclusive_group(required=True)
+    candidate.add_argument("--hybrid", type=Path)
+    candidate.add_argument("--gr", type=Path)
     parser.add_argument("--steps", type=int, default=2000)
     args = parser.parse_args()
-    summary, rows = compare(args.baseline, args.loom, args.hybrid, args.steps)
+    summary, rows = compare(
+        args.baseline, args.loom, args.gr or args.hybrid, args.steps, gr=args.gr is not None
+    )
     args.output_dir.mkdir(exist_ok=True, parents=True)
     (args.output_dir / "summary.json").write_text(
         json.dumps(summary, indent=2, allow_nan=False) + "\n"

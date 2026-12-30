@@ -88,13 +88,15 @@ def test_hybrid_causality_cache_and_mqar(model):
     assert ia.shape == (2, 2, 5, 5) and torch.equal(ia, ib)
 
 
-def test_matched_training_logs(tmp_path):
+@pytest.mark.parametrize("variant", ["hybrid", "gr"])
+def test_matched_training_logs(tmp_path, variant):
     import json
     from dataclasses import asdict
 
     compare = import_module("HySparse2-Loom.compare_hybrid").compare
     runs = []
-    for name in ("hysparse2", "hysparse2-loom", "hysparse2-hybrid-loom"):
+    candidate = "hysparse2-gr" if variant == "gr" else "hysparse2-hybrid-loom"
+    for name in ("hysparse2", "hysparse2-loom", candidate):
         path = tmp_path / name
         runs.append(path)
         path.mkdir()
@@ -131,12 +133,18 @@ def test_matched_training_logs(tmp_path):
         ]
         events.append({"event": "validation", "step": 2, "val_loss": 2.25})
         (path / "metrics.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
-    result, rows = compare(*runs, steps=2)
-    assert result["hybrid"]["all"]["tokens_per_second"] == pytest.approx(400 / 3)
+    result, rows = compare(*runs, steps=2, gr=variant == "gr")
+    assert result[variant]["all"]["tokens_per_second"] == pytest.approx(400 / 3)
     assert result["loom"]["all"]["clipped"] == 1
     assert result["baseline"]["post_warmup"]["loss"] == 2
-    assert rows[1]["hybrid_val_loss"] == 2.25
+    assert rows[1][f"{variant}_val_loss"] == 2.25
+    if variant == "gr":
+        config["model"]["intermediate_size"] -= 1
+        (runs[-1] / "config.json").write_text(json.dumps(config))
+        with pytest.raises(ValueError, match="substitution"):
+            compare(*runs, steps=2, gr=True)
+        config["model"]["intermediate_size"] += 1
     config["seed"] = 7
     (runs[-1] / "config.json").write_text(json.dumps(config))
     with pytest.raises(ValueError, match="seed"):
-        compare(*runs, steps=2)
+        compare(*runs, steps=2, gr=variant == "gr")
