@@ -299,12 +299,22 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
 
 ```bash
 export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+RUN="runs/hysparse2-hybrid-loom-305m-$(date +%Y%m%d-%H%M%S)"
 uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
   scripts/train.py --architecture hysparse2-hybrid-loom --device cuda --precision bf16 \
   --data-dir "$DATA_DIR/processed/smollm2" --seed 42 --stop-after 2000 \
-  --output-dir "runs/hysparse2-hybrid-loom-305m-$(date +%Y%m%d-%H%M%S)/train" \
+  --output-dir "$RUN/train" \
   --seq-len 2048 --batch-size 4 --grad-accum 3 --lr 0.001 --grad-clip 1.0 \
   --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100
+```
+
+用两个原始全量训练目录的前 2,000 步复现[三组训练对比](docs/HySparse2-Loom/hybrid-p4/README.md)。每个输入目录需要 `config.json` 和逐步记录的 `metrics.jsonl`。脚本核对训练配置、累计 token、学习率及验证步数，输出 `steps.csv` 和 `summary.json`。
+
+```bash
+python3 HySparse2-Loom/compare_hybrid.py --steps 2000 \
+  --baseline runs/hysparse2-305m-full \
+  --loom runs/hysparse2-loom-305m-global-full/train \
+  --hybrid "$RUN/train" --output-dir "$RUN/comparison"
 ```
 
 ### 单独裁剪嵌入写地址偏置

@@ -6,6 +6,8 @@
 
 ## 实验记录
 
+[P4 Hybrid Loom 305M 三组训练对比](hybrid-p4/README.md) · [损失与梯度](hybrid-p4/training.png) · [吞吐与显存](hybrid-p4/performance.png) · [逐步指标](hybrid-p4/steps.csv) · [汇总](hybrid-p4/summary.json)
+
 [P3 端口融合与数值一致性](inference-p3/README.md) · [融合收益](inference-p3/gains.png) · [逐卡数据](inference-p3/results.json)
 
 [P1 / P2 双架构 8 卡推理对照](inference-p1-p2/README.md) · [解码曲线](inference-p1-p2/decode.png) · [2K、16K 和六档批量汇总](inference-p1-p2/summary.csv)

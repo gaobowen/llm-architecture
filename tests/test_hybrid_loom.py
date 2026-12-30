@@ -86,3 +86,57 @@ def test_hybrid_causality_cache_and_mqar(model):
     b, ib = adapter.mqar(x, 10, cached=True)
     torch.testing.assert_close(a, b, atol=3e-5, rtol=3e-5)
     assert ia.shape == (2, 2, 5, 5) and torch.equal(ia, ib)
+
+
+def test_matched_training_logs(tmp_path):
+    import json
+    from dataclasses import asdict
+
+    compare = import_module("HySparse2-Loom.compare_hybrid").compare
+    runs = []
+    for name in ("hysparse2", "hysparse2-loom", "hysparse2-hybrid-loom"):
+        path = tmp_path / name
+        runs.append(path)
+        path.mkdir()
+        cfg_cls, _ = ARCHITECTURES[name]
+        config = {
+            "architecture": name,
+            "model": asdict(cfg_cls()),
+            "manifest_sha256": "data",
+            "tokens_per_step": 64,
+            "layout": {"world_size": 2},
+            "eval_batches": 3,
+            "seed": 42,
+            "precision": "bf16",
+            "device": "cuda",
+            "wsd": {"warmup_steps": 1},
+            "muon": {},
+            "adamw": {},
+            "grad_clip": 1.0,
+        }
+        (path / "config.json").write_text(json.dumps(config))
+        events = [
+            {
+                "event": "train",
+                "step": i,
+                "lr": 0.001,
+                "tokens": 64 * i,
+                "loss": 4 - i,
+                "grad_norm": 2 / i,
+                "tokens_per_second": i * 100,
+                "max_peak_bytes": 5,
+                "peak_bytes_per_rank": [i, 5],
+            }
+            for i in (1, 2)
+        ]
+        events.append({"event": "validation", "step": 2, "val_loss": 2.25})
+        (path / "metrics.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+    result, rows = compare(*runs, steps=2)
+    assert result["hybrid"]["all"]["tokens_per_second"] == pytest.approx(400 / 3)
+    assert result["loom"]["all"]["clipped"] == 1
+    assert result["baseline"]["post_warmup"]["loss"] == 2
+    assert rows[1]["hybrid_val_loss"] == 2.25
+    config["seed"] = 7
+    (runs[-1] / "config.json").write_text(json.dumps(config))
+    with pytest.raises(ValueError, match="seed"):
+        compare(*runs, steps=2)

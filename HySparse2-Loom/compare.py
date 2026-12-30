@@ -38,6 +38,10 @@ def validate_pair(base, loom):
         raise ValueError("Expected a HySparse2 or Loom baseline and a Loom candidate")
     if base_arch == "hysparse2-loom" and base["model"] != loom["model"]:
         raise ValueError("Mismatched Loom architecture")
+    validate_protocol(base, loom)
+
+
+def validate_protocol(base, loom):
     for key in (
         "manifest_sha256",
         "tokens_per_step",
