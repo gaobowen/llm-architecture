@@ -275,6 +275,8 @@ done
 
 ### Loom P3 融合内核对照
 
+[8 卡实测报告和性能曲线](docs/HySparse2-Loom/inference-p3/README.md) · [数值与性能汇总](docs/HySparse2-Loom/inference-p3/summary.csv)
+
 P3 使用 CUDA Triton 融合 Loom 读出、写入、移位和旁路门控。适用于 SM80 及以上 GPU 上的 BF16 推理，当前支持 8 个头、16 个记忆槽、每头 128 维。CUDA 版 PyTorch 环境已包含 Triton，CPU 和训练路径不需要导入该模块。模型默认使用原生端口。在 `LoomForCausalLM` 实例上设置 `model.model.triton_ports = True`，在 `eval()`、关闭梯度和 CUDA BF16 autocast 下执行。切换路径后重新创建 StaticDecoder，已经捕获的图不会自动更换内核。RULER 使用 `--adapter hysparse2-loom --triton-ports`，可叠加 `--cuda-graph`。
 
 以下命令在同一检查点上比较原生与 Triton 路径。两者都使用 P0 预填充和 P2 静态解码，另测原生动态缓存的逐步时间。程序交替切换各档批量的测试顺序，记录各卡的预填充与解码性能、分段显存、缓存及全词表 logits 差异、同历史选词与自由生成差异。编译和首次建图在热运行计时之外。

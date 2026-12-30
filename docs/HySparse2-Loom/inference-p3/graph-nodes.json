@@ -1,0 +1,69 @@
+{
+  "git": "9d34604ec1f2802a4c5805be5f9136ebb683e5a7",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "torch": "2.12.1+cu126",
+  "triton": "3.7.1",
+  "precision": "bf16",
+  "world_size": 1,
+  "step": 67857,
+  "cache_capacity": "length + 31",
+  "method": "CUDAGraph.debug_dump; count KERNEL nodes in the captured single decode step, excluding input copy and argmax outside replay",
+  "results": [
+    {
+      "length": 2048,
+      "batch": 1,
+      "triton": false,
+      "nodes": {
+        "KERNEL": 3614
+      },
+      "ports": {
+        "_read": 0,
+        "_shift": 0,
+        "_write": 0,
+        "_bypass": 0
+      }
+    },
+    {
+      "length": 2048,
+      "batch": 1,
+      "triton": true,
+      "nodes": {
+        "KERNEL": 3122
+      },
+      "ports": {
+        "_read": 25,
+        "_shift": 23,
+        "_write": 45,
+        "_bypass": 20
+      }
+    },
+    {
+      "length": 16384,
+      "batch": 1,
+      "triton": false,
+      "nodes": {
+        "KERNEL": 4426
+      },
+      "ports": {
+        "_read": 0,
+        "_shift": 0,
+        "_write": 0,
+        "_bypass": 0
+      }
+    },
+    {
+      "length": 16384,
+      "batch": 1,
+      "triton": true,
+      "nodes": {
+        "KERNEL": 3934
+      },
+      "ports": {
+        "_read": 25,
+        "_shift": 23,
+        "_write": 45,
+        "_bypass": 20
+      }
+    }
+  ]
+}
