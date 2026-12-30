@@ -1,11 +1,12 @@
 """Dense HySparse2 experiment sizes. All lengths are in tokens."""
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import ClassVar, Literal
 
 
 @dataclass(frozen=True)
 class HySparse2Config:
+    _residual_modes: ClassVar[tuple[str, ...]] = ("mhc_identity", "mhc", "standard")
     vocab_size: int = 49_152
     hidden_size: int = 1024
     intermediate_size: int = 2560
@@ -49,8 +50,8 @@ class HySparse2Config:
             raise ValueError("self_window_layers and top_k must be nonnegative")
         if self.rope_dim % 2 or not 0 < self.rope_dim <= self.head_dim:
             raise ValueError("rope_dim must be positive, even and at most head_dim")
-        if self.residual_mode not in ("mhc_identity", "mhc", "standard"):
-            raise ValueError("residual_mode must be mhc_identity, mhc or standard")
+        if self.residual_mode not in self._residual_modes:
+            raise ValueError(f"residual_mode must be one of {self._residual_modes}")
         if self.mhc_streams < 2:
             raise ValueError("mhc_streams must be at least 2")
         if self.sinkhorn_iterations < 1:

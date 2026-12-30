@@ -5,8 +5,10 @@ from importlib import import_module
 from HySparse2 import HySparse2Config, HySparse2ForCausalLM
 
 loom = import_module("HySparse2-Loom")
+gr = import_module("HySparse2-GR")
 ARCHITECTURES = {
     "hysparse2": (HySparse2Config, HySparse2ForCausalLM),
+    "hysparse2-gr": (gr.GRConfig, gr.GRForCausalLM),
     "hysparse2-hybrid-loom": (loom.HybridLoomConfig, loom.HybridLoomForCausalLM),
     "hysparse2-loom": (loom.LoomConfig, loom.LoomForCausalLM),
 }

@@ -193,6 +193,7 @@ class HySparse2Model(nn.Module):
             CrossBlock(config) for _ in range(config.num_cross_blocks)
         )
         self.norm = nn.RMSNorm(config.hidden_size, eps=config.norm_eps)
+        self.stream_readout: nn.Module | None = None
 
     def _self_decode(
         self,
@@ -272,7 +273,8 @@ class HySparse2Model(nn.Module):
             x = block(x, kv, cache.position if isinstance(cache, StaticDecoder) else None)
         present = HySparse2Cache(self_kv, cross_kv) if use_cache else None
         # Keep all streams across the decoder boundary. Only the readout collapses them.
-        return self.norm(x.mean(dim=-2)), present
+        hidden = x.mean(dim=-2) if self.stream_readout is None else self.stream_readout(x)
+        return self.norm(hidden), present
 
 
 class HySparse2ForCausalLM(nn.Module):

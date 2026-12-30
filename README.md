@@ -347,6 +347,23 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
   --prefill-token-limit 131072 --steps 32 --repeats 3
 ```
 
+### HySparse2-GR 305M
+
+[`hysparse2-gr`](HySparse2-GR/model.py) 将原版 23 层的注意力、FFN 残差和最后的四路聚合换成门控读写。每次读取先将各路单独做无仿射 RMS 归一化，再由秩 2 投影生成逐元素读门，门控后按四路求均值。写门为每路一个 0 到 2 的标量，跳连保留原值。末端只读。设计参考 [Qwen4 Gated Residual](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py)，为保留 HySparse2 的 FFN 宽度、原有可学习 RMSNorm 和 305M 预算缩小了读门秩。实际参数量 305,396,896。连接矩阵和原 mHC 一样归 AdamW，主干线性投影归 Muon。训练时重算门控激活，评测检查点用 `--adapter hysparse2-gr`。
+
+以下命令使用已准备好的 CUDA 版 uv 环境，在完整 67,857 步 WSD 的第 2,000 步停止。显存和吞吐记录覆盖整个优化器步，验证和保存单独进行。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+RUN="runs/hysparse2-gr-305m-$(date +%Y%m%d-%H%M%S)"
+uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  scripts/train.py --architecture hysparse2-gr --device cuda --precision bf16 \
+  --data-dir "$DATA_DIR/processed/smollm2" --seed 42 --stop-after 2000 \
+  --output-dir "$RUN/train" \
+  --seq-len 2048 --batch-size 4 --grad-accum 3 --lr 0.001 --grad-clip 1.0 \
+  --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100
+```
+
 ### P4 Hybrid Loom 305M
 
 `hysparse2-hybrid-loom` 在第 6 层全注意力和第 12、18 层锚点使用 Loom，另外 10 层局部注意力和 10 层稀疏注意力沿用四路 `mhc_identity`。Loom 读取流均值并向各路加回相同的向量增量。矩阵记忆在第 6 层初始化，跨过 mHC 层传到锚点。第 18 层只读取记忆。最后一个锚点的向量 FFN 宽度为 2,864，总参数量 305,369,150。使用 `--adapter hysparse2-hybrid-loom` 加载该架构的检查点。
