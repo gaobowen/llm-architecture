@@ -65,7 +65,8 @@ def _read(
     mem = tl.load(M + i * 2048 + s[:, None] * 128 + d[None, :])
     values = _bf(tl.dot(address, mem))
     scale = tl.where((r < H) | (r == 2 * H), tl.load(QK), tl.load(VO))
-    out = values * scale[:, None]
+    # PyTorch promotes a zero-dimensional scale to the tensor dtype here.
+    out = values * _bf(scale)[:, None]
     if H:
         off = (i * H + r[:, None]) * 128 + d[None, :]
         tl.store(Q + off, out, r[:, None] < H)
@@ -142,6 +143,7 @@ def read(port, x, memory):
         port.kv,
         32 if port.count > 16 else 16,
         num_warps=2,
+        enable_fp_fusion=False,
     )
     return q, bypass, pair
 
@@ -159,6 +161,7 @@ def write(port, x, content, memory=None, attn=None):
         out,
         memory is not None,
         num_warps=2,
+        enable_fp_fusion=False,
     )
     return out
 
@@ -166,5 +169,7 @@ def write(port, x, content, memory=None, attn=None):
 def bypass(heads, gate, residual):
     heads = heads.contiguous()
     out = torch.empty_like(heads)
-    _bypass[(heads.numel() // 1024,)](heads, gate, residual, out, num_warps=4)
+    _bypass[(heads.numel() // 1024,)](
+        heads, gate, residual, out, num_warps=4, enable_fp_fusion=False
+    )
     return out
