@@ -6,6 +6,8 @@
 
 ## 实验记录
 
+[同类型干扰与随机目标数的键值检索](key-binding/README.md) · [结果图](key-binding/binding.png) · [逐题指标](key-binding/questions.csv) · [配对统计](key-binding/summary.json)
+
 [多目标检索诊断](multitarget/README.md) · [证据和生成对照图](multitarget/diagnosis.png) · [逐题指标](multitarget/questions.csv) · [分任务统计和配对区间](multitarget/summary.json)
 
 [P4 Hybrid Loom 305M 三组训练对比](hybrid-p4/README.md) · [损失与梯度](hybrid-p4/training.png) · [吞吐与显存](hybrid-p4/performance.png) · [逐步指标](hybrid-p4/steps.csv) · [汇总](hybrid-p4/summary.json)

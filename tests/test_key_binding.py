@@ -73,3 +73,49 @@ def test_ranked_decode_real_cache(name):
         rows[0]
         == ranked_numbers(adapter, Chars(), prompts[:1], torch.device("cpu"), False, slots=2)[0]
     )
+
+
+def test_query_independent_copy_cancels_and_wrong_numbers_count():
+    from scripts.analyze_key_binding import score
+
+    left = {"wanted": [0, 1], "alternate": [2, 3], "free": {"values": [1, 1, 5, -1], "distinct": 3}}
+    right = {**left, "wanted": left["alternate"], "alternate": left["wanted"]}
+    a, b = score(left, "free"), score(right, "free")
+    assert a["swap_gap"] == -b["swap_gap"] == 0.5
+    assert a["prefix_gap"] == -b["prefix_gap"]
+    assert a["first"] and b["first_wrong"]
+    assert a["f1"] == 0.4 and a["precision"] == pytest.approx(1 / 3)
+    assert a["incorrect_key"] == a["absent"] == 1
+    assert a["repeated"] and not a["exact"]
+    assert a["later_contribution"] == 0 and a["later_hit"] == 0
+
+
+def test_rank_cutoff_used_only_by_scoring():
+    from scripts.analyze_key_binding import score
+
+    row = {
+        "wanted": [3, 4],
+        "alternate": [7, 8],
+        "ranked": {"values": [3, 4, 7, -1, 10, 12], "distinct": 6},
+    }
+    r = score(row, "ranked")
+    assert r["prefix_exact"] and not r["exact"] and r["complete"]
+    assert r["prefix_gap"] == 1 and r["swap_gap"] == 0.5
+    assert r["first_contribution"] + r["later_contribution"] == r["prefix_recall"]
+    row["wanted"] = [3, 4, 12]
+    r = score(row, "ranked")
+    assert r["prefix_recall"] == pytest.approx(2 / 3)
+    assert r["prefix_wrong"] == pytest.approx(1 / 3) and r["recall"] == 1
+
+
+def test_bootstrap_clusters_both_questions():
+    import numpy as np
+
+    from scripts.analyze_key_binding import INTERVALS, bootstrap, contrast
+
+    docs = [("a", 2, i) for i in range(3)] + [("b", 4, i) for i in range(3)]
+    w = bootstrap(docs)
+    assert np.allclose(w[:, :3].sum(1), 0.5)
+    a = {k: np.tile([1.0, 0.0], 6) for k in INTERVALS}
+    b = {k: 1 - x for k, x in a.items()}
+    assert contrast(a, b, w)["first"]["ci95_pp"] == [0.0, 0.0]

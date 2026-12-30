@@ -261,6 +261,31 @@ nohup bash HySparse2-Loom/train.sh "$RUN" >"$RUN.out" 2>&1 </dev/null &
 
 `--generate-lists` 执行证据与读取干预，并独立生成四个七位数字。`--separator` 按历史批次配对生成，只干预第一个数字后的分隔符。保留原生 BF16 动态缓存路径。调试可加 `--lengths 2048 --samples 4`，最终汇总要求两模型、四档长度、每项 100 题的完整记录。
 
+### 同类型干扰下的键值检索
+
+[配对实验报告](docs/HySparse2-Loom/key-binding/README.md)使用自定义的 RULER 衍生题。脚本从已准备好的 RULER 中取背景和键，在内存中重新生成 16 条同格式事实。单键多值、多键多查询各 100 对，每对只替换查询键。每个长度、每种任务内的目标数在 2 到 6 间均衡随机分配。评测不依赖上次的模型输出。
+
+```bash
+(
+  set -euo pipefail
+  export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+  export TOKENIZERS_PARALLELISM=false OPENBLAS_NUM_THREADS=1
+  OUT="runs/key-binding-$(date +%Y%m%d-%H%M%S)"
+  evaluate_binding() {
+    uv run --locked --offline --no-sync --extra cu126 torchrun --standalone --nproc-per-node=8 \
+      scripts/evaluate_key_binding.py --device cuda --precision bf16 \
+      --data-dir "$DATA_DIR/benchmarks/hysparse2-v1/ruler" --pairs 100 --seed 42 --batch-size 16 \
+      --adapter "$1" --checkpoint "$2" --output-dir "$OUT/$1"
+  }
+  evaluate_binding hysparse2 runs/hysparse2-305m-full/latest.pt
+  evaluate_binding hysparse2-loom runs/hysparse2-loom-305m-global-full/train/latest.pt
+  uv run --locked --offline --no-sync --extra cu126 python scripts/analyze_key_binding.py \
+    --run-dir "$OUT" --output-dir "$OUT/analysis"
+)
+```
+
+自由生成和仅改首个分隔符各最多生成 128 个 token。候选排序独立运行，按数字做束宽 3 的去重搜索，固定生成 6 个候选，共 126 次下一 token 预测。每种策略在两架构间使用相同预算。实际目标数仅在评分时用于截取排序前 N 项。原始生成文本留在运行目录，汇总输出 `questions.csv` 和 `summary.json`。
+
 ### Loom 预填充性能对照
 
 [8 卡实测报告与曲线](docs/HySparse2-Loom/prefill-p0/README.md)记录了同一 Loom 检查点优化前后的性能。16K、每卡 1 条时，8 卡预填充吞吐从 57,775 提至 430,579 tokens/s，首 token 延迟从 2,304.3 降至 342.3 ms。MQAR、RULER 和 PG-19 的四档逐样本文件均与优化前一致。
