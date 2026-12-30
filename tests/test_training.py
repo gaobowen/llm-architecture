@@ -157,6 +157,7 @@ def test_budget_and_manifest_checks(data_dir):
     "architecture,normalize,bias_limit",
     [
         ("hysparse2", False, None),
+        ("hysparse2-hybrid-loom", False, None),
         ("hysparse2-loom", False, None),
         ("hysparse2-loom", True, None),
         ("hysparse2-loom", False, 0.125),

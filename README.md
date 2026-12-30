@@ -291,6 +291,22 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
   --prefill-token-limit 131072 --steps 32 --repeats 3
 ```
 
+### P4 Hybrid Loom 305M
+
+`hysparse2-hybrid-loom` 在第 6 层全注意力和第 12、18 层锚点使用 Loom，另外 10 层局部注意力和 10 层稀疏注意力沿用四路 `mhc_identity`。Loom 读取流均值并向各路加回相同的向量增量。矩阵记忆在第 6 层初始化，跨过 mHC 层传到锚点。第 18 层只读取记忆。最后一个锚点的向量 FFN 宽度为 2,864，总参数量 305,369,150。使用 `--adapter hysparse2-hybrid-loom` 加载该架构的检查点。
+
+从头运行前 2,000 步，沿用两个基线的一轮 67,857 步 WSD 计划。停止点使用 `--stop-after`，以便预热仍在第 1,357 步结束。以下命令使用已准备好的 CUDA 版 uv 环境。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  scripts/train.py --architecture hysparse2-hybrid-loom --device cuda --precision bf16 \
+  --data-dir "$DATA_DIR/processed/smollm2" --seed 42 --stop-after 2000 \
+  --output-dir "runs/hysparse2-hybrid-loom-305m-$(date +%Y%m%d-%H%M%S)/train" \
+  --seq-len 2048 --batch-size 4 --grad-accum 3 --lr 0.001 --grad-clip 1.0 \
+  --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100
+```
+
 ### 单独裁剪嵌入写地址偏置
 
 在原 Loom 上启用 `--loom-embed-bias-clip 1.0`，将 `model.embed_write.up.bias` 的 128 个参数作为一组，其余所有参数作为另一组。DDP 完成同步与梯度累积后，各组只裁剪一次。偏置组使用指定阈值，其他参数共用 `--grad-clip` 的阈值。省略该选项时，全模型仍共用一个裁剪系数。

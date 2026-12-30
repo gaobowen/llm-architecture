@@ -78,3 +78,7 @@ class HySparse2Adapter:
 
 class LoomAdapter(HySparse2Adapter):
     architecture = "hysparse2-loom"
+
+
+class HybridLoomAdapter(HySparse2Adapter):
+    architecture = "hysparse2-hybrid-loom"

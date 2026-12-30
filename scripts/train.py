@@ -93,6 +93,8 @@ def parse_args(argv=None):
         p.error("--loom-embed-address-norm requires --architecture hysparse2-loom")
     if a.architecture == "hysparse2-loom" and a.residual_mode is not None:
         p.error("Loom defines its own connections. Omit --residual-mode.")
+    if a.architecture == "hysparse2-hybrid-loom" and a.residual_mode == "standard":
+        p.error("Hybrid Loom requires mHC outside the full and anchor layers.")
     if a.seq_len is None:
         a.seq_len = 64 if a.tiny else 2048
     if a.precision is None:
