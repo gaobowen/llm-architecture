@@ -111,3 +111,28 @@ def test_beam_search_and_uniqueness():
     assert r["greedy"][0].startswith("1")
     assert r["beam"] == ["2222222"] * 4
     assert r["unique"][0] == "2222222" and len(set(r["unique"])) == 4
+
+
+def test_separator_preserves_prompt_and_other_tokens():
+    from evaluation.separator import Separator
+
+    batch = [Example("niah_multiquery", i, "X" * n, n, REFS) for i, n in enumerate([2, 5, 4])]
+    streams = [": 1234567. ABCDE", "xxx: 2345000. BC", "xx: abcdefg. 234"]
+
+    class Fixed:
+        def decode(self, ids, cache):
+            tok = torch.tensor([ord(s[cache]) for s in streams])
+            return torch.nn.functional.one_hot(tok, 128).float(), cache + 1
+
+    wrapper = Separator(Fixed(), batch, Chars(), torch.device("cpu"))
+    out = ["", "", ""]
+    for i in range(15):
+        logits, _ = wrapper.decode(None, i)
+        for j, token in enumerate(logits.argmax(-1)):
+            out[j] += chr(token)
+    assert out == [
+        streams[0][:15].replace(". ", ", "),
+        streams[1][:15].replace(". ", ", "),
+        streams[2][:15],
+    ]
+    assert wrapper.changed.tolist() == [True, True, False]

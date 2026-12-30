@@ -17,6 +17,7 @@ from evaluation.batching import atomic_json, atomic_text, run_batches
 from evaluation.multitarget import MODES, TASKS, diagnose, generation
 from evaluation.number_lists import generate_lists, score_lists
 from evaluation.runtime import add_runtime_args, prepare_output, run_distributed
+from evaluation.separator import paired_batch
 from scripts.prepare_data import load_tokenizer, sha256
 from scripts.train import git_info
 
@@ -32,21 +33,39 @@ def read_part(path, batch):
     return [row]
 
 
-def load_cases(data, manifest, archive, metadata, length, limit):
+def read_paired(path, batch):
+    rows = list(map(json.loads, path.read_text().splitlines()))
+    if [(r["task"], r["index"]) for r in rows] != [(ex.task, ex.index) for ex in batch]:
+        raise ValueError("Batch mismatch")
+    return rows
+
+
+def load_cases(data, manifest, archive, metadata, length, limit, separator):
     case = next(item for item in metadata["results"] if item["length"] == length)
     path = archive / str(length) / "predictions.jsonl"
     if sha256(path) != case["predictions_sha256"]:
         raise ValueError("Archived predictions do not match recorded checksum")
-    examples = sorted(ruler.load_examples(data, manifest, length), key=lambda x: (x.task, x.index))
+    original = ruler.load_examples(data, manifest, length)
+    examples = sorted(original, key=lambda x: (x.task, x.index))
     rows = ruler.read_part(path, examples)
     groups = []
     saved = {}
     for row, ex in zip(rows, examples, strict=True):
         if ex.task in TASKS and ex.index < limit:
             groups.append([ex])
-            saved[ex.task, ex.index] = generation(row["prediction"], ex.references)
+            saved[ex.task, ex.index] = (
+                row["prediction"] if separator else generation(row["prediction"], ex.references)
+            )
     if len(groups) != 2 * limit:
         raise ValueError("Incomplete sample")
+    if separator:
+        # Preserve padding-free original batch composition and shortest prefix.
+        cfg = metadata["config"]
+        groups = [
+            batch
+            for batch in ruler.batches(original, cfg["batch_size"], cfg["max_gap"])
+            if any((ex.task, ex.index) in saved for ex in batch)
+        ]
     return groups, saved
 
 
@@ -93,6 +112,7 @@ def evaluate(args, device, rank, world):
         tasks=TASKS,
         modes=MODES,
         generate_lists=args.generate_lists,
+        separator=args.separator,
         reference_sha256=sha256(reference),
         device=str(device.type),
         gpu=torch.cuda.get_device_name(device) if device.type == "cuda" else None,
@@ -104,11 +124,17 @@ def evaluate(args, device, rank, world):
     for length in args.lengths:
         out = args.output_dir / str(length)
         out.mkdir(exist_ok=True)
-        groups, saved = load_cases(args.data_dir, manifest, args.archive, metadata, length, limit)
+        groups, saved = load_cases(
+            args.data_dir, manifest, args.archive, metadata, length, limit, args.separator
+        )
         first = True
 
         def predict(batch, length=length, saved=saved):
             nonlocal first
+            if args.separator:
+                return paired_batch(
+                    adapter, batch, tokenizer, device, args.precision == "bf16", saved
+                )
             ex = batch[0]
             result = diagnose(adapter, ex, tokenizer, device, args.precision == "bf16", first)
             if args.generate_lists:
@@ -128,9 +154,24 @@ def evaluate(args, device, rank, world):
             first = False
             return [result]
 
-        result = run_batches(out, groups, device, rank, world, False, predict, read_part)
+        result = run_batches(
+            out,
+            groups,
+            device,
+            rank,
+            world,
+            False,
+            predict,
+            read_paired if args.separator else read_part,
+        )
         if rank == 0:
             rows, stats = result
+            if args.separator:
+                rows = [r for r in rows if r["target"]]
+                for row in rows:
+                    row.update(length=length, verified=row["original_match"])
+            if len({(r["task"], r["index"]) for r in rows}) != 2 * limit:
+                raise ValueError("Missing diagnosis rows")
             path = out / "records.jsonl"
             atomic_text(
                 path,
@@ -168,7 +209,14 @@ def main():
         action="store_true",
         help="Also decode four numbers without reference inputs",
     )
+    parser.add_argument(
+        "--separator",
+        action="store_true",
+        help="Replay original batches and change only the first list separator",
+    )
     args = parser.parse_args()
+    if args.generate_lists and args.separator:
+        parser.error("Use separate output directories for teacher and separator trials")
     if (
         args.adapter not in ("hysparse2", "hysparse2-loom")
         or len(set(args.lengths)) != len(args.lengths)
