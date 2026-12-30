@@ -249,6 +249,8 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
 
 ### HySparse2 和 Loom 的预填充与连续解码
 
+[8 卡批量推理对比、性能曲线及逐卡数据](docs/HySparse2-Loom/inference-p1-p2/README.md) · [HySparse2 预填充裁剪验证](docs/HySparse2/inference-p1-p2/README.md)
+
 HySparse2 的 `prefill` 默认裁剪第 6 层及后续局部层中不参与缓存构建的查询（P1）。Loom 保留 P0。两者都可选择固定容量 KV 和 CUDA Graph 单步回放（P2）。通用生成接口传 `cuda_graph=True` 或运行 RULER 时加 `--cuda-graph`，每批捕获一次，要求每条提示至少两个 token。验证集和正式评测默认仍用动态解码。静态长度和掩码可能引起 BF16 舍入差异。
 
 以下命令用两份最终检查点测量 8 卡独立请求并行。使用独立的输出目录，按验证流为每个进程分配不同的完整提示。

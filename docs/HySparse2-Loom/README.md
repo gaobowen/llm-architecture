@@ -6,6 +6,8 @@
 
 ## 实验记录
 
+[P1 / P2 双架构 8 卡推理对照](inference-p1-p2/README.md) · [解码曲线](inference-p1-p2/decode.png) · [2K、16K 和六档批量汇总](inference-p1-p2/summary.csv)
+
 [P0 预填充优化与精度复测](prefill-p0/README.md) · [性能曲线](prefill-p0/prefill.png) · [任务耗时对比](prefill-p0/evaluation.png) · [逐卡测量](prefill-p0/prefill.json)
 
 第 67,857 步的同一模型在 16K、每卡 1 条时，预填充吞吐达到原实现的 7.45 倍。缓存 MQAR、RULER、PG-19 的 16K 评测循环分别加速 6.16、2.65、4.03 倍。两种 MQAR 及另外两项任务的 16 份逐样本结果文件均与优化前一致。

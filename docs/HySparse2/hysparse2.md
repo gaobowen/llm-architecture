@@ -1,5 +1,7 @@
 # HySparse2 稠密实验模型
 
+[P1 预填充与 P2 静态解码实测](inference-p1-p2/README.md) · [与 HySparse2-Loom 的 8 卡推理对比](../HySparse2-Loom/inference-p1-p2/README.md)
+
 本实现用于验证 [HySparse2 §3、图 2 和 §4.1](https://arxiv.org/html/2609.26368v1#S3) 的两级 KV 共享和 token 级稀疏注意力。论文主实验使用 80B-A3B MoE。这里保留注意力结构和简化版 mHC，采用稠密 SwiGLU 和 Pre-RMSNorm，省略 MoE、MTP 和独立索引器。参数规模、层数及头数是本项目选择的实验配置。
 
 ## 层布局
