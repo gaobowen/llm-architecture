@@ -106,12 +106,25 @@ class Layer(nn.Module):
         )
 
     def forward(
-        self, state, previous=None, *, start=0, past=None, kv=None, indices=None, query_tail=None
+        self,
+        state,
+        previous=None,
+        *,
+        start=0,
+        past=None,
+        kv=None,
+        indices=None,
+        query_tail=None,
+        ports=None,
     ):
         x, memory = state
         hidden = self.attn_norm(x)
-        shifted = self.shift(hidden, memory, previous)
-        q, bypass, own = self.read(hidden, shifted)
+        if ports is None:
+            shifted = self.shift(hidden, memory, previous)
+            q, bypass, own = self.read(hidden, shifted)
+        else:
+            shifted = ports.shift(self.shift, hidden, memory, previous)
+            q, bypass, own = ports.read(self.read, hidden, shifted)
         if own is not None:
             k, v = own
             if self.kind == "local":
@@ -141,15 +154,23 @@ class Layer(nn.Module):
             padded = torch.zeros_like(bypass, dtype=heads.dtype)
             padded[:, -query_tail:] = heads
             heads = padded
-        if self.kind in ("local", "sparse"):
-            heads = heads * self.gate(hidden).sigmoid().view_as(heads)
-        heads = heads + bypass
+        if ports is not None and self.kind in ("local", "sparse"):
+            heads = ports.bypass(heads, self.gate(hidden), bypass)
+        else:
+            if self.kind in ("local", "sparse"):
+                heads = heads * self.gate(hidden).sigmoid().view_as(heads)
+            heads = heads + bypass
         x = x + self.out_proj(heads.flatten(-2))
         ffn_input = self.ffn_norm(x)
         if self.write:
-            attn = self.attn_write(hidden, unit(heads, 1, self.cfg.norm_eps))
-            content = self.ffn_m(ffn_input).view_as(heads)
-            memory = memory + (attn + self.ffn_write(ffn_input, content))
+            if ports is None:
+                attn = self.attn_write(hidden, unit(heads, 1, self.cfg.norm_eps))
+                content = self.ffn_m(ffn_input).view_as(heads)
+                memory = memory + (attn + self.ffn_write(ffn_input, content))
+            else:
+                attn = ports.write(self.attn_write, hidden, unit(heads, 1, self.cfg.norm_eps))
+                content = self.ffn_m(ffn_input).view_as(heads)
+                memory = ports.write(self.ffn_write, ffn_input, content, memory, attn)
         state = x + self.ffn(ffn_input), memory
         if own is not None:
             return state, kv, (hidden, shifted)
@@ -165,16 +186,18 @@ class CrossBlock(nn.Module):
             Layer(cfg, "sparse", last=last and i == n - 1) for i in range(n)
         )
 
-    def forward(self, state, kv, remember, *, query_tail=None, start=0):
+    def forward(self, state, kv, remember, *, query_tail=None, start=0, ports=None):
         state, indices = self.anchor(
-            state, remember(state), kv=kv, query_tail=query_tail, start=start
+            state, remember(state), kv=kv, query_tail=query_tail, start=start, ports=ports
         )
         for layer in self.sparse_layers:
             previous = remember(state)
             if query_tail is not None and not layer.write:
                 # The final layer only consumes memory. Its input is now cached.
                 break
-            state, _ = layer(state, previous, kv=kv, indices=indices, query_tail=query_tail)
+            state, _ = layer(
+                state, previous, kv=kv, indices=indices, query_tail=query_tail, ports=ports
+            )
         return state
 
 
@@ -182,6 +205,7 @@ class LoomModel(nn.Module):
     def __init__(self, cfg):
         super().__init__()
         self.config = cfg
+        self.triton_ports = False
         self.embed_tokens = nn.Embedding(cfg.vocab_size, cfg.hidden_size)
         self.embed_proj = nn.Linear(cfg.hidden_size, cfg.hidden_size, bias=False)
         self.embed_write = Write(cfg, normalize_address_input=cfg.embed_address_norm)
@@ -208,7 +232,23 @@ class LoomModel(nn.Module):
         start = cache.length if cache else 0
         x = self.embed_tokens(input_ids)
         content = self.embed_proj(x).unflatten(-1, (cfg.num_heads, cfg.head_dim))
-        state = x, self.embed_write(x, content / (math.sqrt(cfg.hidden_size) * 0.02**2))
+        ports = None
+        if self.triton_ports and not self.training and not torch.is_grad_enabled():
+            if (
+                not x.is_cuda
+                or content.dtype != torch.bfloat16
+                or torch.cuda.get_device_capability(x.device)[0] < 8
+                or (cfg.num_heads, cfg.memory_slots, cfg.head_dim) != (8, 16, 128)
+            ):
+                raise ValueError(
+                    "Triton Loom requires SM80+ CUDA, BF16 and 8 heads / 16 slots / width 128"
+                )
+            from . import triton_ports as ports
+        scale = math.sqrt(cfg.hidden_size) * 0.02**2
+        if ports is None:
+            state = x, self.embed_write(x, content / scale)
+        else:
+            state = x, ports.write(self.embed_write, x, content / scale)
         previous, self_kv, cross_kv = [], [], []
         history = iter(cache.previous) if cache else None
 
@@ -232,7 +272,7 @@ class LoomModel(nn.Module):
                     length, depth + remaining * cfg.window_size, cfg.query_chunk_size
                 )
             state, pair, inputs = layer(
-                state, remember(state), start=start, past=past, query_tail=tail
+                state, remember(state), start=start, past=past, query_tail=tail, ports=ports
             )
             if layer.kind == "full":
                 # The bridge uses the full layer's input and its normalized shifted M.
@@ -243,9 +283,10 @@ class LoomModel(nn.Module):
                 self_kv.append(pair)
         cross_tail = _query_tail(length, depth, cfg.query_chunk_size) if prefill_only else None
         for i, block in enumerate(self.cross_decoder):
-            _, _, pair = block.anchor.bridge(*source)
+            bridge = block.anchor.bridge
+            _, _, pair = bridge(*source) if ports is None else ports.read(bridge, *source)
             kv = _append(pair, cache.cross_kv[i] if cache else None)
-            state = block(state, kv, remember, query_tail=cross_tail, start=start)
+            state = block(state, kv, remember, query_tail=cross_tail, start=start, ports=ports)
             if use_cache:
                 cross_kv.append(kv)
         present = LoomCache(tuple(self_kv), tuple(cross_kv), tuple(previous)) if use_cache else None
