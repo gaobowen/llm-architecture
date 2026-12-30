@@ -6,6 +6,10 @@
 
 ## 实验记录
 
+[P0 预填充优化与精度复测](prefill-p0/README.md) · [性能曲线](prefill-p0/prefill.png) · [任务耗时对比](prefill-p0/evaluation.png) · [逐卡测量](prefill-p0/prefill.json)
+
+第 67,857 步的同一模型在 16K、每卡 1 条时，预填充吞吐达到原实现的 7.45 倍。缓存 MQAR、RULER、PG-19 的 16K 评测循环分别加速 6.16、2.65、4.03 倍。两种 MQAR 及另外两项任务的 16 份逐样本结果文件均与优化前一致。
+
 [全量训练对比](full-training.md) · [损失曲线](full-convergence.png) · [梯度与吞吐曲线](full-performance.png) · [679 个区间 CSV](full-training.csv) · [训练汇总 JSON](full-training.json)
 
 两组各完成 67,857 步。Loom 沿用原始全局梯度裁剪，末步固定切片验证损失从 2.25294 降至 2.23817，训练吞吐低 0.99%，峰值分配显存低 5.61%。

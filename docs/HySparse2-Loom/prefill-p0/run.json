@@ -1,0 +1,43 @@
+{
+  "run": "loom-p0-305m-0f83a26-20261230",
+  "commit": "0f83a26fea612ab52e5d4fb6c2bf5c11380d50b1",
+  "weights_sha256": "375bfc70b4e7504e3614c988685e1c93dd81af8af50f7668a28a04039541ee6d",
+  "reference_run": "eval-loom-305m-bbf7658-20261229",
+  "reference_commit": "bbf7658c86d738ed523ec33eeb9e042c2c2ca95e",
+  "start_utc": "2026-12-30T02:34:23Z",
+  "end_utc": "2026-12-30T03:03:08Z",
+  "elapsed_seconds": 1725.0,
+  "exit_code": 0,
+  "stages": {
+    "prefill": {
+      "start_utc": "2026-12-30T02:34:32Z",
+      "end_utc": "2026-12-30T02:36:43Z",
+      "elapsed_seconds": 131.0,
+      "exit_code": 0
+    },
+    "mqar-cached": {
+      "start_utc": "2026-12-30T02:36:43Z",
+      "end_utc": "2026-12-30T02:37:33Z",
+      "elapsed_seconds": 50.0,
+      "exit_code": 0
+    },
+    "mqar": {
+      "start_utc": "2026-12-30T02:37:33Z",
+      "end_utc": "2026-12-30T02:40:51Z",
+      "elapsed_seconds": 198.0,
+      "exit_code": 0
+    },
+    "ruler": {
+      "start_utc": "2026-12-30T02:40:51Z",
+      "end_utc": "2026-12-30T02:46:17Z",
+      "elapsed_seconds": 326.0,
+      "exit_code": 0
+    },
+    "pg19": {
+      "start_utc": "2026-12-30T02:46:17Z",
+      "end_utc": "2026-12-30T03:02:34Z",
+      "elapsed_seconds": 977.0,
+      "exit_code": 0
+    }
+  }
+}

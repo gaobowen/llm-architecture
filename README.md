@@ -232,6 +232,8 @@ nohup bash HySparse2-Loom/train.sh "$RUN" >"$RUN.out" 2>&1 </dev/null &
 
 ### Loom 预填充性能对照
 
+[8 卡实测报告与曲线](docs/HySparse2-Loom/prefill-p0/README.md)记录了同一 Loom 检查点优化前后的性能。16K、每卡 1 条时，8 卡预填充吞吐从 57,775 提至 430,579 tokens/s，首 token 延迟从 2,304.3 降至 342.3 ms。MQAR、RULER 和 PG-19 的四档逐样本文件均与优化前一致。
+
 Loom 的 `prefill()` 默认启用 P0。用同一份权重交替测量优化前的完整主干前向与 P0，每次使用已载入 GPU 的同一批验证集提示。每卡批量 1 和 4，先核对缓存与首 token 的 logits，再各测 6 次。以下命令在仓库根目录运行。
 
 ```bash
