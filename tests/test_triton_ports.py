@@ -99,3 +99,51 @@ def test_loom_graph():
             model.model.triton_ports = False
             logits = eager.decode(x[:, i : i + 1])
             torch.testing.assert_close(graph.decode(x[:, i : i + 1]), logits, rtol=0, atol=0)
+
+
+def test_port_benchmark():
+    from scripts.benchmark_decode import parse_args
+    from scripts.benchmark_loom_ports import compare, summarize
+
+    args = parse_args(
+        ["--data-dir", "data", "--checkpoint", "ckpt", "--output-dir", "out"], loom_only=True
+    )
+    assert args.adapter == "hysparse2-loom"
+    x = torch.tensor([0.0, 1.0])
+    counts = compare([x, x], [x, x + 1])
+    assert counts == {
+        "tensors": 2,
+        "elements": 4,
+        "unequal_tensors": 1,
+        "unequal_elements": 2,
+        "max_delta": 1.0,
+    }
+    with pytest.raises(ValueError):
+        compare([x], [x.bfloat16()])
+
+    def rank(values):
+        samples = [{"prefill_ms": v, "tpot_ms": v / 10, "first_bytes": v * 9} for v in values]
+        timing = {
+            "trials": samples,
+            "dynamic_ms": values,
+            "setup_ms": 2,
+            "setup_bytes": 8,
+            "static_bytes": 3,
+        }
+        return {
+            "native": timing,
+            "triton": timing,
+            "cache": counts,
+            "free_logits": counts,
+            "same_history_logits": counts,
+            "changed_top1": 2,
+            "changed_sequences": 1,
+            "changed_tokens": 3,
+            "first": "native",
+        }
+
+    result = summarize([rank([1, 4, 6]), rank([2, 3, 8])], 2, 13)
+    assert result["cache"]["unequal_elements"] == 4 and result["cache"]["max_delta"] == 1.0
+    assert result["changed_top1"] == 4
+    assert result["triton"]["decode_tps"] == 10000
+    assert result["native"]["dynamic_ms"] == 4

@@ -23,9 +23,12 @@ from scripts.prepare_data import sha256
 from scripts.train import git_info, log_event
 
 
-def parse_args(argv=None):
+def parse_args(argv=None, *, loom_only=False):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--adapter", choices=ADAPTERS, required=True)
+    if loom_only:
+        parser.set_defaults(adapter="hysparse2-loom")
+    else:
+        parser.add_argument("--adapter", choices=ADAPTERS, required=True)
     for name in ("checkpoint", "data-dir", "output-dir"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--lengths", nargs="+", type=int, default=[2048, 16384])
@@ -197,20 +200,25 @@ def bench(adapter, prompts, args):
     return record
 
 
-def summarize(ranks, batch, length):
-    def global_median(rows):
-        return statistics.median(max(row) for row in zip(*rows, strict=True))
+def global_median(rows):
+    return statistics.median(max(row) for row in zip(*rows, strict=True))
 
-    summary = {}
-    for mode in ("eager", "graph"):
-        rows = [r[mode] for r in ranks]
-        stats = {}
-        for name in rows[0][0]:
-            values = [[t[name] for t in rank] for rank in rows]
-            stats[name] = global_median(values) if name.endswith("_ms") else max(map(max, values))
-        stats["prefill_tps"] = batch * len(ranks) * (length - 1) * 1000 / stats["prefill_ms"]
-        stats["decode_tps"] = batch * len(ranks) * 1000 / stats["tpot_ms"]
-        summary[mode] = stats
+
+def summarize_trials(rows, batch, length):
+    stats = {}
+    for name in rows[0][0]:
+        values = [[t[name] for t in rank] for rank in rows]
+        stats[name] = global_median(values) if name.endswith("_ms") else max(map(max, values))
+    stats["prefill_tps"] = batch * len(rows) * (length - 1) * 1000 / stats["prefill_ms"]
+    stats["decode_tps"] = batch * len(rows) * 1000 / stats["tpot_ms"]
+    return stats
+
+
+def summarize(ranks, batch, length):
+    summary = {
+        mode: summarize_trials([r[mode] for r in ranks], batch, length)
+        for mode in ("eager", "graph")
+    }
     if "before_p1_ms" in ranks[0]:
         summary["before_p1_ms"] = global_median([r["before_p1_ms"] for r in ranks])
     for key in ("setup_ms", "setup_bytes", "static_bytes"):
@@ -223,7 +231,7 @@ def summarize(ranks, batch, length):
 
 
 @torch.inference_mode()
-def evaluate(args, device, rank, world):
+def evaluate(args, device, rank, world, *, benchmark=bench, aggregate=summarize, metadata=None):
     prepare_output(args.output_dir, rank)
     adapter = ADAPTERS[args.adapter](args.checkpoint, device)
     data = ValidationSet.open(args.data_dir, adapter.manifest_sha256)
@@ -246,6 +254,7 @@ def evaluate(args, device, rank, world):
             "steps": args.steps,
             "repeats": args.repeats,
         }
+        config.update(metadata or {})
         log_event(args.output_dir, "start", **config)
         results = []
     with torch.autocast("cuda", dtype=torch.bfloat16):
@@ -256,7 +265,7 @@ def evaluate(args, device, rank, world):
                 prompts = torch.from_numpy(sample).reshape(batch, length).to(device)
                 if rank == 0:
                     log_event(args.output_dir, "group_start", length=length, batch=batch)
-                local = bench(adapter, prompts, args)
+                local = benchmark(adapter, prompts, args)
                 ranks = [local] if world == 1 else [None] * world
                 if world > 1:
                     dist.all_gather_object(ranks, local)
@@ -265,7 +274,7 @@ def evaluate(args, device, rank, world):
                         length=length,
                         batch=batch,
                         micro=min(batch, args.prefill_token_limit // length),
-                        **summarize(ranks, batch, length),
+                        **aggregate(ranks, batch, length),
                     )
                     log_event(args.output_dir, "group_complete", **result)
                     results.append(dict(**result, ranks=ranks))

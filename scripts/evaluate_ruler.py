@@ -32,10 +32,17 @@ def parse_args(argv):
     parser.add_argument(
         "--cuda-graph", action="store_true", help="Capture a static decoder per batch"
     )
+    parser.add_argument(
+        "--triton-ports", action="store_true", help="Fuse Loom BF16 inference ports"
+    )
     parser.add_argument("--resume", action="store_true", help="Reuse matching completed batches")
     args = parser.parse_args(argv)
     if args.cuda_graph and args.device != "cuda":
         parser.error("--cuda-graph requires CUDA")
+    if args.triton_ports and (
+        args.adapter != "hysparse2-loom" or args.device != "cuda" or args.precision == "fp32"
+    ):
+        parser.error("--triton-ports requires hysparse2-loom on BF16 CUDA")
     if args.batch_size <= 0 or args.max_gap < 0:
         parser.error("Require positive batch size and nonnegative max-gap")
     return args
@@ -119,6 +126,8 @@ def evaluate(args, device, rank, world):
         raise ValueError("Use distinct lengths present in the manifest")
     tokenizer = load_tokenizer(args.data_dir / "tokenizer.json")
     adapter = ADAPTERS[args.adapter](args.checkpoint, device)
+    if args.triton_ports:
+        adapter.model.model.triton_ports = True
     if rank == 0:
         config = {
             "git": git_info(),
@@ -143,6 +152,8 @@ def evaluate(args, device, rank, world):
             "batch_size": args.batch_size,
             "max_gap": args.max_gap,
         }
+        if args.triton_ports:
+            config["triton_ports"] = True
         path = out / "config.json"
         if args.resume:
             if json.loads(path.read_text()) != config:

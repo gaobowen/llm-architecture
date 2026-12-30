@@ -273,6 +273,22 @@ done
 
 `results.json` 记录各卡各轮的预填充、首 token、后续逐步解码、峰值分配、分配器保留量、缓存容量和数值检查。每轮取最慢卡再取中位数。预填充按整条提示分批，解码使用完整批量。首 token 包含静态缓存重置，建图开销单列。使用 `HySparse2.decode.StaticDecoder` 时，在相同精度环境里传入评估模式的模型、原生前缀缓存和最大总长度。调用 `decode` 传入形状为 `[B, 1]` 的 long token，返回的 logits 在下次回放时覆盖。对同批量、同精度且容量足够的新前缀可用 `reset` 复用捕获的图。
 
+### Loom P3 融合内核对照
+
+P3 使用 CUDA Triton 融合 Loom 读出、写入、移位和旁路门控。适用于 SM80 及以上 GPU 上的 BF16 推理，当前支持 8 个头、16 个记忆槽、每头 128 维。CUDA 版 PyTorch 环境已包含 Triton，CPU 和训练路径不需要导入该模块。模型默认使用原生端口。在 `LoomForCausalLM` 实例上设置 `model.model.triton_ports = True`，在 `eval()`、关闭梯度和 CUDA BF16 autocast 下执行。切换路径后重新创建 StaticDecoder，已经捕获的图不会自动更换内核。RULER 使用 `--adapter hysparse2-loom --triton-ports`，可叠加 `--cuda-graph`。
+
+以下命令在同一检查点上比较原生与 Triton 路径。两者都使用 P0 预填充和 P2 静态解码，另测原生动态缓存的逐步时间。程序交替切换各档批量的测试顺序，记录各卡的预填充与解码性能、分段显存、缓存及全词表 logits 差异、同历史选词与自由生成差异。编译和首次建图在热运行计时之外。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=4
+uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+  scripts/benchmark_loom_ports.py --data-dir "$DATA_DIR/processed/smollm2" \
+  --checkpoint runs/hysparse2-loom-305m-global-full/train/latest.pt \
+  --output-dir "runs/loom-ports-$(date +%Y%m%d-%H%M%S)" \
+  --lengths 2048 16384 --batch-sizes 1 4 8 16 32 64 \
+  --prefill-token-limit 131072 --steps 32 --repeats 3
+```
+
 ### 单独裁剪嵌入写地址偏置
 
 在原 Loom 上启用 `--loom-embed-bias-clip 1.0`，将 `model.embed_write.up.bias` 的 128 个参数作为一组，其余所有参数作为另一组。DDP 完成同步与梯度累积后，各组只裁剪一次。偏置组使用指定阈值，其他参数共用 `--grad-clip` 的阈值。省略该选项时，全模型仍共用一个裁剪系数。
