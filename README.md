@@ -247,6 +247,30 @@ uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8
 
 与生成接口相同，长度为 L 的提示先预填充前 L−1 个 token，再用末 token 解码并取 argmax。每轮按最慢进程统计预填充时间和首 token 延迟，汇总取中位数。吞吐用全局预填充 token 数除以预填充时间。输出 `results.json` 保留逐卡测量值、数值一致性检查、纯预填充和截至首 token 的 PyTorch 峰值分配量。复跑上节评测时，MQAR 的 `cached`、RULER 和 PG-19 会使用 P0，MQAR 的 `full` 可作为对照。
 
+### HySparse2 和 Loom 的预填充与连续解码
+
+HySparse2 的 `prefill` 默认裁剪第 6 层及后续局部层中不参与缓存构建的查询（P1）。Loom 保留 P0。两者都可选择固定容量 KV 和 CUDA Graph 单步回放（P2）。通用生成接口传 `cuda_graph=True` 或运行 RULER 时加 `--cuda-graph`，每批捕获一次，要求每条提示至少两个 token。验证集和正式评测默认仍用动态解码。静态长度和掩码可能引起 BF16 舍入差异。
+
+以下命令用两份最终检查点测量 8 卡独立请求并行。使用独立的输出目录，按验证流为每个进程分配不同的完整提示。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=4
+OUT="runs/decode-$(date +%Y%m%d-%H%M%S)"
+for arch in hysparse2 hysparse2-loom; do
+  ckpt=runs/hysparse2-305m-full/latest.pt
+  if [ "$arch" = hysparse2-loom ]; then
+    ckpt=runs/hysparse2-loom-305m-global-full/train/latest.pt
+  fi
+  uv run --locked --offline --extra cu126 torchrun --standalone --nproc-per-node=8 \
+    scripts/benchmark_decode.py --adapter "$arch" --checkpoint "$ckpt" \
+    --data-dir "$DATA_DIR/processed/smollm2" --output-dir "$OUT/$arch" \
+    --lengths 2048 16384 --batch-sizes 1 4 8 16 32 64 \
+    --prefill-token-limit 131072 --steps 32 --repeats 3
+done
+```
+
+`results.json` 记录各卡各轮的预填充、首 token、后续逐步解码、峰值分配、分配器保留量、缓存容量和数值检查。每轮取最慢卡再取中位数。预填充按整条提示分批，解码使用完整批量。首 token 包含静态缓存重置，建图开销单列。使用 `HySparse2.decode.StaticDecoder` 时，在相同精度环境里传入评估模式的模型、原生前缀缓存和最大总长度。调用 `decode` 传入形状为 `[B, 1]` 的 long token，返回的 logits 在下次回放时覆盖。对同批量、同精度且容量足够的新前缀可用 `reset` 复用捕获的图。
+
 ### 单独裁剪嵌入写地址偏置
 
 在原 Loom 上启用 `--loom-embed-bias-clip 1.0`，将 `model.embed_write.up.bias` 的 128 个参数作为一组，其余所有参数作为另一组。DDP 完成同步与梯度累积后，各组只裁剪一次。偏置组使用指定阈值，其他参数共用 `--grad-clip` 的阈值。省略该选项时，全模型仍共用一个裁剪系数。

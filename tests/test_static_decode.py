@@ -92,3 +92,32 @@ def test_graph_reuse(name):
                 torch.testing.assert_close(
                     graph.decode(token), dynamic.decode(token), rtol=0, atol=0
                 )
+
+
+def test_rank_and_microbatch_aggregation():
+    from scripts.benchmark_decode import prefill, summarize
+
+    model = small("hysparse2-loom")
+    prompts = torch.randint(0, 59, (5, 13))
+    prefix = prefill(model, prompts, 2)
+    assert prefix.previous[0].size(0) == 5 and prefix.length == 12
+    expected = model.prefill(prompts[:, :-1])
+    torch.testing.assert_close(prefix.cross_kv, expected.cross_kv)
+    torch.testing.assert_close(prefix.previous, expected.previous)
+
+    def rank(values):
+        rows = [{"prefill_ms": x, "tpot_ms": x / 10, "first_bytes": x * 7} for x in values]
+        return {
+            "eager": rows,
+            "graph": rows,
+            "check": {"changed_top1": 1},
+            "setup_ms": 1,
+            "setup_bytes": 2,
+            "static_bytes": 3,
+        }
+
+    agg = summarize([rank([50, 1, 7]), rank([10, 12, 1])], 2, 13)
+    assert agg["graph"]["prefill_tps"] == 4000
+    assert agg["graph"]["decode_tps"] == pytest.approx(4000 / 1.2)
+    assert agg["graph"]["first_bytes"] == 350
+    assert agg["check"]["changed_top1"] == 2
