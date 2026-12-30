@@ -8,11 +8,13 @@ from torch.utils.checkpoint import checkpoint
 from .config import HySparse2Config
 
 
-def partial_rope(q: Tensor, k: Tensor, start: int, cfg: HySparse2Config) -> tuple[Tensor, Tensor]:
+def partial_rope(
+    q: Tensor, k: Tensor, start: int | Tensor, cfg: HySparse2Config
+) -> tuple[Tensor, Tensor]:
     """Rotate only the first rope_dim channels of SWA queries and keys."""
     dim = cfg.rope_dim
     freq = cfg.rope_theta ** (-torch.arange(0, dim, 2, device=q.device, dtype=torch.float32) / dim)
-    positions = torch.arange(start, start + q.size(1), device=q.device)
+    positions = torch.arange(q.size(1), device=q.device) + start
     angles = positions[:, None] * freq
     cos, sin = (f(angles)[None, :, None, :].to(q.dtype) for f in (torch.cos, torch.sin))
 
@@ -36,8 +38,19 @@ def _full_chunk(q: Tensor, k: Tensor, v: Tensor) -> Tensor:
     return output.transpose(1, 2)
 
 
-def full_attention(q: Tensor, k: Tensor, v: Tensor, cfg: HySparse2Config) -> Tensor:
+def query_tail(length: int, needed: int, chunk: int) -> int:
+    """Remove only complete query tiles so the last partial tile stays unchanged."""
+    return length - max(0, (length - needed) // chunk) * chunk
+
+
+def full_attention(q: Tensor, k: Tensor, v: Tensor, cfg: HySparse2Config, position=None) -> Tensor:
     """Exact differentiable attention, with bounded query tiles even on the math backend."""
+    if position is not None:
+        # Single query with a device-side cursor. Mask unused capacity on every replay.
+        mask = torch.arange(k.size(1), device=k.device) <= position
+        return F.scaled_dot_product_attention(
+            q.transpose(1, 2), k[:, None], v[:, None], attn_mask=mask[None, :]
+        ).transpose(1, 2)
     if q.size(1) <= cfg.query_chunk_size:
         return _full_chunk(q, k, v)
     chunks = []
@@ -55,11 +68,13 @@ def window_indices(q: Tensor, length: int, window: int) -> Tensor:
     return ids.clamp_min_(-1).expand(q.size(0), -1, -1)
 
 
-def _global_indices(q: Tensor, k: Tensor, cfg: HySparse2Config, count: int) -> Tensor:
+def _global_indices(
+    q: Tensor, k: Tensor, cfg: HySparse2Config, count: int, position=None
+) -> Tensor:
     """Two passes over the prefix: normalize per head, then merge the best distant keys."""
     batch, length, heads, dim = q.shape
     end = k.size(1)
-    pos = torch.arange(end - length, end, device=q.device)
+    pos = torch.arange(end - length, end, device=q.device) if position is None else position
     queries = q.float().flatten(1, 2) * (dim**-0.5)
 
     def scores(start: int, stop: int) -> Tensor:
@@ -98,9 +113,20 @@ def _global_indices(q: Tensor, k: Tensor, cfg: HySparse2Config, count: int) -> T
 
 
 @torch.no_grad()
-def select_indices(q: Tensor, k: Tensor, cfg: HySparse2Config) -> Tensor:
+def select_indices(q: Tensor, k: Tensor, cfg: HySparse2Config, position=None) -> Tensor:
     """Return [batch, queries, window + top_k] indices, capped by the KV length."""
     total = k.size(1)
+    if position is not None:
+        # Match the newest-first dense fallback even when a replay crosses W + K.
+        span = min(total, cfg.window_size + cfg.top_k)
+        dense = (position - torch.arange(span, device=q.device)).clamp_min(-1)
+        dense = dense.expand(q.size(0), 1, -1)
+        if not cfg.top_k or total <= span:
+            return dense
+        with torch.autocast(device_type=q.device.type, enabled=False):
+            far = _global_indices(q, k, cfg, cfg.top_k, position)
+        sparse = torch.cat((dense[..., : cfg.window_size], far), -1)
+        return torch.where(position < span, dense, sparse)
     if cfg.top_k == 0 or total <= cfg.window_size + cfg.top_k:
         return window_indices(q, total, cfg.window_size + cfg.top_k)
     result = []

@@ -9,11 +9,13 @@ from torch.nn import functional as F
 from .attention import (
     full_attention,
     partial_rope,
+    query_tail,
     select_indices,
     selected_attention,
     window_indices,
 )
 from .config import HySparse2Config
+from .decode import StaticDecoder, StaticKV
 from .mhc import HyperConnection, ResidualState
 
 KV = tuple[Tensor, Tensor]
@@ -60,7 +62,9 @@ class KVProjection(nn.Module):
         return self.proj(hidden).chunk(2, dim=-1)
 
 
-def _append(kv: KV, previous: KV | None) -> KV:
+def _append(kv: KV, previous: KV | StaticKV | None) -> KV:
+    if isinstance(previous, StaticKV):
+        return previous.append(kv)
     if previous is None:
         return kv
     return torch.cat((previous[0], kv[0]), dim=1), torch.cat((previous[1], kv[1]), dim=1)
@@ -105,18 +109,34 @@ class SelfLayer(DecoderLayer):
         self.local = local
         self.kv_proj = KVProjection(cfg)
 
-    def forward(self, x: Tensor, start: int, past: KV | None) -> tuple[Tensor, KV, Tensor]:
+    def forward(
+        self, x: Tensor, start: int | Tensor, past: KV | StaticKV | None, tail=None
+    ) -> tuple[Tensor, KV, Tensor]:
         normed, state = self.prepare(x)
         q = self.query(normed)
         k, v = self.kv_proj(normed)
         if self.local:
             q, k = partial_rope(q, k, start, self.cfg)
         k, v = _append((k, v), past)
+        if tail == 0:
+            # Final local KV (or the only full layer's KV) is all prefill needs.
+            return x, (k, v), normed
+        if tail is not None:
+            q = q[:, -tail:]
         if self.local:
-            ids = window_indices(q, k.size(1), self.cfg.window_size)
+            ids = (
+                past.indices()
+                if isinstance(past, StaticKV)
+                else window_indices(q, k.size(1), self.cfg.window_size)
+            )
             output = selected_attention(q, k, v, ids, self.sink, self.cfg)
         else:
-            output = full_attention(q, k, v, self.cfg)
+            output = full_attention(q, k, v, self.cfg, start if isinstance(start, Tensor) else None)
+        if tail is not None and tail < x.size(1):
+            # Preserve the original shapes for BF16 projections and FFNs.
+            padded = output.new_zeros((x.size(0), x.size(1), *output.shape[2:]))
+            padded[:, -tail:] = output
+            output = padded
         return self.finish(state, normed, output), (k, v), normed
 
 
@@ -125,12 +145,12 @@ class AnchorLayer(DecoderLayer):
         super().__init__(cfg, gated=False)
         self.bridge = KVProjection(cfg)
 
-    def forward(self, x: Tensor, kv: KV) -> tuple[Tensor, Tensor]:
+    def forward(self, x: Tensor, kv: KV, position=None) -> tuple[Tensor, Tensor]:
         normed, state = self.prepare(x)
         q = self.query(normed)
         k, v = kv
-        output = full_attention(q, k, v, self.cfg)
-        indices = select_indices(q, k, self.cfg)
+        output = full_attention(q, k, v, self.cfg, position)
+        indices = select_indices(q, k, self.cfg, position)
         return self.finish(state, normed, output), indices
 
 
@@ -153,8 +173,8 @@ class CrossBlock(nn.Module):
             SparseLayer(cfg) for _ in range(cfg.sparse_layers_per_block)
         )
 
-    def forward(self, x: Tensor, kv: KV) -> Tensor:
-        x, indices = self.anchor(x, kv)
+    def forward(self, x: Tensor, kv: KV, position=None) -> Tensor:
+        x, indices = self.anchor(x, kv, position)
         for layer in self.sparse_layers:
             x = layer(x, kv, indices)
         return x
@@ -175,7 +195,12 @@ class HySparse2Model(nn.Module):
         self.norm = nn.RMSNorm(config.hidden_size, eps=config.norm_eps)
 
     def _self_decode(
-        self, input_ids: Tensor, cache: HySparse2Cache | None, retain_self_kv: bool
+        self,
+        input_ids: Tensor,
+        cache: HySparse2Cache | None,
+        retain_self_kv: bool,
+        *,
+        prefill_only=False,
     ) -> tuple[Tensor, tuple[KV, ...], tuple[KV, ...]]:
         if input_ids.ndim != 2 or min(input_ids.shape) < 1:
             raise ValueError("input_ids must have shape [batch, time] with nonempty dimensions")
@@ -191,7 +216,21 @@ class HySparse2Model(nn.Module):
         source = None
         for i, layer in enumerate(self.self_decoder):
             past = cache.self_kv[i] if cache is not None else None
-            x, (k, v), normed = layer(x, start, past)
+            tail = None
+            if prefill_only and i >= self.config.self_window_layers:
+                # The last local layer needs W inputs for its KV. Each earlier
+                # local layer extends that dependency by W-1, without a Shift.
+                remaining = len(self.self_decoder) - i - 1
+                tail = (
+                    query_tail(
+                        x.size(1),
+                        1 + remaining * (self.config.window_size - 1),
+                        self.config.query_chunk_size,
+                    )
+                    if remaining
+                    else 0
+                )
+            x, (k, v), normed = layer(x, start, past, tail)
             if not layer.local:
                 # Bridge the full layer's normalized INPUT, not its output or projected KV.
                 source = normed
@@ -212,7 +251,9 @@ class HySparse2Model(nn.Module):
     @torch.no_grad()
     def prefill(self, input_ids: Tensor, cache: HySparse2Cache | None = None) -> HySparse2Cache:
         """Build or extend KV only. No cross-decoder attention or FFN is evaluated."""
-        _, self_kv, cross_kv = self._self_decode(input_ids, cache, retain_self_kv=True)
+        _, self_kv, cross_kv = self._self_decode(
+            input_ids, cache, retain_self_kv=True, prefill_only=True
+        )
         return HySparse2Cache(self_kv, cross_kv)
 
     def forward(
@@ -228,7 +269,7 @@ class HySparse2Model(nn.Module):
         if last_token_only:
             x = x[:, -1:]
         for block, kv in zip(self.cross_decoder, cross_kv, strict=True):
-            x = block(x, kv)
+            x = block(x, kv, cache.position if isinstance(cache, StaticDecoder) else None)
         present = HySparse2Cache(self_kv, cross_kv) if use_cache else None
         # Keep all streams across the decoder boundary. Only the readout collapses them.
         return self.norm(x.mean(dim=-2)), present

@@ -15,6 +15,8 @@ from HySparse2.attention import (
     selected_attention,
     window_indices,
 )
+from HySparse2.attention import query_tail as _query_tail
+from HySparse2.decode import StaticKV
 from HySparse2.model import SwiGLU, _append
 
 from .ports import Read, Shift, Write, initialize, unit
@@ -63,11 +65,6 @@ class LoomConfig(HySparse2Config):
 @dataclass(frozen=True)
 class LoomCache(HySparse2Cache):
     previous: tuple[Tensor, ...]
-
-
-def _query_tail(length, needed, chunk):
-    """Drop only complete query tiles, preserving the original last partial tile."""
-    return length - max(0, (length - needed) // chunk) * chunk
 
 
 class Layer(nn.Module):
@@ -126,13 +123,18 @@ class Layer(nn.Module):
         if query_tail is not None:
             q = q[:, -query_tail:]
         if self.kind == "local":
-            indices = window_indices(q, k.size(1), self.cfg.window_size)
+            indices = (
+                past.indices()
+                if isinstance(past, StaticKV)
+                else window_indices(q, k.size(1), self.cfg.window_size)
+            )
         if self.kind in ("local", "sparse"):
             heads = selected_attention(q, k, v, indices, self.sink, self.cfg)
         else:
-            heads = full_attention(q, k, v, self.cfg)
+            position = start if isinstance(start, Tensor) else None
+            heads = full_attention(q, k, v, self.cfg, position)
             if self.kind == "anchor":
-                indices = select_indices(q, k, self.cfg)
+                indices = select_indices(q, k, self.cfg, position)
         if query_tail is not None and query_tail < x.size(1):
             # Only unused prefix outputs are placeholders. Preserve projection
             # and FFN shapes to avoid changing BF16 GEMM reductions.
@@ -163,8 +165,10 @@ class CrossBlock(nn.Module):
             Layer(cfg, "sparse", last=last and i == n - 1) for i in range(n)
         )
 
-    def forward(self, state, kv, remember, *, query_tail=None):
-        state, indices = self.anchor(state, remember(state), kv=kv, query_tail=query_tail)
+    def forward(self, state, kv, remember, *, query_tail=None, start=0):
+        state, indices = self.anchor(
+            state, remember(state), kv=kv, query_tail=query_tail, start=start
+        )
         for layer in self.sparse_layers:
             previous = remember(state)
             if query_tail is not None and not layer.write:
@@ -241,7 +245,7 @@ class LoomModel(nn.Module):
         for i, block in enumerate(self.cross_decoder):
             _, _, pair = block.anchor.bridge(*source)
             kv = _append(pair, cache.cross_kv[i] if cache else None)
-            state = block(state, kv, remember, query_tail=cross_tail)
+            state = block(state, kv, remember, query_tail=cross_tail, start=start)
             if use_cache:
                 cross_kv.append(kv)
         present = LoomCache(tuple(self_kv), tuple(cross_kv), tuple(previous)) if use_cache else None

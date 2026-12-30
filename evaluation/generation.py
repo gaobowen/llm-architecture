@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import torch
 
+from HySparse2.decode import StaticDecoder
+
 
 @dataclass
 class Completion:
@@ -12,7 +14,9 @@ class Completion:
 
 
 @torch.inference_mode()
-def generate(adapter, prompts, max_new_tokens, device, *, eos, stops=(), bf16=False):
+def generate(
+    adapter, prompts, max_new_tokens, device, *, eos, stops=(), bf16=False, cuda_graph=False
+):
     """Return only new tokens. Stop token sequences and EOS are excluded.
 
     Process the shortest common *length* in one pass. For longer rows, teacher-force
@@ -29,9 +33,20 @@ def generate(adapter, prompts, max_new_tokens, device, *, eos, stops=(), bf16=Fa
     out = [Completion([], "") for _ in prompts]
     with torch.autocast(device.type, dtype=torch.bfloat16, enabled=bf16):
         cache = adapter.prefill(batch[:, :-1]) if common > 1 else None
+        decoder = None
+        if cuda_graph:
+            if cache is None:
+                raise ValueError("Graph decoding requires at least two prompt tokens per row")
+            decoder = StaticDecoder(
+                adapter.model, cache, max(map(len, prompts)) + max_new_tokens - 1
+            )
+            del cache
         inputs = batch[:, -1:]
         for pos in range(common, max(map(len, prompts)) + max_new_tokens):
-            logits, cache = adapter.decode(inputs, cache)
+            if decoder is None:
+                logits, cache = adapter.decode(inputs, cache)
+            else:
+                logits = decoder.decode(inputs)
             top, token = logits.max(-1)
             selected = token.masked_fill(~torch.isfinite(top), -1).tolist()
             if -1 in selected:

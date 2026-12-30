@@ -29,18 +29,25 @@ def parse_args(argv):
         "--max-gap", type=int, default=32, help="Maximum prompt length spread per batch"
     )
     parser.add_argument("--lengths", nargs="+", type=int, help="Default: all prepared lengths")
+    parser.add_argument(
+        "--cuda-graph", action="store_true", help="Capture a static decoder per batch"
+    )
     parser.add_argument("--resume", action="store_true", help="Reuse matching completed batches")
     args = parser.parse_args(argv)
+    if args.cuda_graph and args.device != "cuda":
+        parser.error("--cuda-graph requires CUDA")
     if args.batch_size <= 0 or args.max_gap < 0:
         parser.error("Require positive batch size and nonnegative max-gap")
     return args
 
 
-def predict(adapter, tokenizer, batch, device, bf16):
+def predict(adapter, tokenizer, batch, device, bf16, cuda_graph=False):
     prompts = [tokenizer.encode(x.prompt, add_special_tokens=False).ids for x in batch]
     if [len(p) for p in prompts] != [x.inputs for x in batch]:
         raise ValueError("Encoded prompt length disagrees with prepared data")
-    completions = generate(adapter, prompts, batch[0].budget, device, eos=EOS, bf16=bf16)
+    completions = generate(
+        adapter, prompts, batch[0].budget, device, eos=EOS, bf16=bf16, cuda_graph=cuda_graph
+    )
     rows = []
     for x, c in zip(batch, completions, strict=True):
         text = tokenizer.decode(c.tokens, skip_special_tokens=False)
@@ -71,7 +78,9 @@ def score_length(args, adapter, tokenizer, manifest, length, device, rank, world
         rank,
         world,
         args.resume,
-        lambda batch: predict(adapter, tokenizer, batch, device, args.precision == "bf16"),
+        lambda batch: predict(
+            adapter, tokenizer, batch, device, args.precision == "bf16", args.cuda_graph
+        ),
         ruler.read_part,
     )
     if rank != 0:
@@ -124,6 +133,7 @@ def evaluate(args, device, rank, world):
             "lengths": lengths,
             "protocol": "base",
             "decoding": "greedy",
+            "cuda_graph": args.cuda_graph,
             "eos": EOS,
             "budgets": ruler.BUDGETS,
             "device": device.type,
