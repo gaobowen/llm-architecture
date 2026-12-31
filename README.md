@@ -34,6 +34,26 @@ uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/train.py \
 
 使用 `--adapter qwen3.8-mhc` 加载检查点。支持 PPL、对数似然与普通增量生成。GDN 缓存由卷积历史和递推状态组成，全注意力层缓存各自的 K/V。HySparse2 专用的锚点 Top-K 指标和静态解码图不适用于此模型。
 
+## Qwen3.8-KDA-mHC 305M
+
+[KDA 实现](Qwen3_8-mHC/kda.py) 仅替换原版的 15 个线性注意力模块。按 [Kimi Linear 第 3、4 节](https://arxiv.org/abs/2510.26692) 使用逐键通道衰减、每值头一个写入系数、低秩 Sigmoid 输出门。遗忘门秩 128，输出门秩 416，保持 FFN 尺寸及全注意力层不变。总计 305,318,207 个参数。训练与多 token 预填充使用 FLA 分块算子，CPU 和单 token 解码使用 FP32 状态递推。沿用上节的 uv 环境、`gdn` 依赖与数据。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+uv sync --locked --inexact --extra cu126 --extra gdn
+uv run --no-sync pytest -qs tests/test_kda.py
+RUN="runs/qwen38-kda-mhc-305m-$(date +%Y%m%d-%H%M%S)"
+uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/train.py \
+  --architecture qwen3.8-kda-mhc --residual-mode mhc --device cuda --precision bf16 \
+  --data-dir "$DATA_DIR/processed/smollm2" --output-dir "$RUN/train" \
+  --seed 42 --seq-len 2048 --batch-size 4 --grad-accum 3 --stop-after 2000 \
+  --lr 0.001 --grad-clip 1.0 --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100
+uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/evaluate.py \
+  --adapter qwen3.8-kda-mhc --device cuda --precision bf16 --batch-size 4 \
+  --checkpoint "$RUN/train/latest.pt" --data-dir "$DATA_DIR/processed/smollm2" \
+  --output-dir "$RUN/ppl"
+```
+
 ## Qwen3.8-Integral-mHC 314M
 
 [八卡 2,000 步对照报告](docs/Qwen3.8-Integral-mHC/README.md) 包含训练曲线、完整验证集及分领域 PPL、四种上下文长度下的慢状态读出消融。

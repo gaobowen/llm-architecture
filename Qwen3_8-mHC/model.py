@@ -108,9 +108,12 @@ def recurrent_delta(q, k, v, g, beta, state=None, *, gates=None):
     if gates is not None:
         gamma, lam = gates
         state, slow = state
+    # GDN broadcasts one decay per head. KDA assigns one per key channel.
+    if g.ndim == 3:
+        g = g.unsqueeze(-1)
     outputs = []
     for i in range(q.size(1)):
-        state = state * g[:, i, :, None, None].float().exp()
+        state = state * g[:, i].float().exp().unsqueeze(-1)
         key = k[:, i, :, :, None]
         error = v[:, i].float() - (state * key).sum(-2)
         state = state + key * (error * beta[:, i, :, None].float()).unsqueeze(-2)
@@ -142,23 +145,10 @@ def delta_rule(q, k, v, g, beta, state, use_cache):
     return recurrent_delta(q, k, v, g, beta, state)
 
 
-class GatedDeltaNet(nn.Module):
-    def __init__(self, cfg):
-        super().__init__()
-        self.cfg = cfg
-        self.keys = cfg.linear_key_heads * cfg.linear_head_dim
-        self.values = cfg.linear_value_heads * cfg.linear_head_dim
-        channels = 2 * self.keys + self.values
-        self.qkv = nn.Linear(cfg.hidden_size, channels, bias=False)
-        self.conv = nn.Conv1d(channels, channels, cfg.conv_kernel, groups=channels, bias=False)
-        self.z = nn.Linear(cfg.hidden_size, self.values, bias=False)
-        self.a = nn.Linear(cfg.hidden_size, cfg.linear_value_heads, bias=False)
-        self.b = nn.Linear(cfg.hidden_size, cfg.linear_value_heads, bias=False)
-        self.log_rate = nn.Parameter(torch.empty(cfg.linear_value_heads).uniform_(0.01, 16).log())
-        self.dt_bias = nn.Parameter(torch.ones(cfg.linear_value_heads))
-        self.norm = nn.RMSNorm(cfg.linear_head_dim, eps=cfg.norm_eps)
-        self.out = nn.Linear(self.values, cfg.hidden_size, bias=False)
-        self.integration = None
+class DeltaMixer(nn.Module):
+    """Causal projection and convolution shared by GDN and KDA."""
+
+    integration: nn.Module | None
 
     def forward(self, x, past, start, use_cache):
         if (
@@ -182,17 +172,40 @@ class GatedDeltaNet(nn.Module):
             t.unflatten(-1, (-1, cfg.linear_head_dim)).contiguous()
             for t in qkv.split((self.keys, self.keys, self.values), dim=-1)
         )
+        state = None if past is None else past[1]
+        y, state = self._read(x, q, k, v, state, use_cache)
+        cache = (padded[..., -history:].clone(), state) if use_cache else None
+        return self.out(y.to(x.dtype)), cache
+
+
+class GatedDeltaNet(DeltaMixer):
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
+        self.keys = cfg.linear_key_heads * cfg.linear_head_dim
+        self.values = cfg.linear_value_heads * cfg.linear_head_dim
+        channels = 2 * self.keys + self.values
+        self.qkv = nn.Linear(cfg.hidden_size, channels, bias=False)
+        self.conv = nn.Conv1d(channels, channels, cfg.conv_kernel, groups=channels, bias=False)
+        self.z = nn.Linear(cfg.hidden_size, self.values, bias=False)
+        self.a = nn.Linear(cfg.hidden_size, cfg.linear_value_heads, bias=False)
+        self.b = nn.Linear(cfg.hidden_size, cfg.linear_value_heads, bias=False)
+        self.log_rate = nn.Parameter(torch.empty(cfg.linear_value_heads).uniform_(0.01, 16).log())
+        self.dt_bias = nn.Parameter(torch.ones(cfg.linear_value_heads))
+        self.norm = nn.RMSNorm(cfg.linear_head_dim, eps=cfg.norm_eps)
+        self.out = nn.Linear(self.values, cfg.hidden_size, bias=False)
+        self.integration = None
+
+    def _read(self, x, q, k, v, state, use_cache):
         g = -self.log_rate.float().exp() * F.softplus(self.a(x).float() + self.dt_bias.float())
         beta = self.b(x).sigmoid()
-        state = None if past is None else past[1]
         if self.integration is None:
             y, state = delta_rule(q, k, v, g, beta, state, use_cache)
         else:
             y, state = self.integration(x, q, k, v, g, beta, state, use_cache)
         z = self.z(x).view_as(y)
         y = (self.norm(y.float()) * F.silu(z.float())).flatten(-2)
-        cache = (padded[..., -history:].clone(), state) if use_cache else None
-        return self.out(y.to(x.dtype)), cache
+        return y, state
 
 
 class GatedAttention(nn.Module):

@@ -7,6 +7,7 @@ from .hysparse2 import (
     LoomAdapter,
     Qwen38Adapter,
     Qwen38IntegralAdapter,
+    Qwen38KDAAdapter,
 )
 
 HYSPARSE_ADAPTERS = {
@@ -15,5 +16,6 @@ HYSPARSE_ADAPTERS = {
 ADAPTERS = {
     **HYSPARSE_ADAPTERS,
     Qwen38Adapter.architecture: Qwen38Adapter,
+    Qwen38KDAAdapter.architecture: Qwen38KDAAdapter,
     Qwen38IntegralAdapter.architecture: Qwen38IntegralAdapter,
 }

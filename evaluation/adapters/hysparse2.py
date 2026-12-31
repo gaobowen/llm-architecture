@@ -54,6 +54,10 @@ class Qwen38IntegralAdapter(NativeAdapter):
     architecture = "qwen3.8-integral-mhc"
 
 
+class Qwen38KDAAdapter(NativeAdapter):
+    architecture = "qwen3.8-kda-mhc"
+
+
 class Qwen38Adapter(NativeAdapter):
     architecture = "qwen3.8-mhc"
 

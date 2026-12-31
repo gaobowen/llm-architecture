@@ -158,6 +158,7 @@ def test_budget_and_manifest_checks(data_dir):
     [
         ("hysparse2", False, None),
         ("hysparse2-gr", False, None),
+        ("qwen3.8-kda-mhc", False, None),
         ("qwen3.8-mhc", False, None),
         ("qwen3.8-integral-mhc", False, None),
         ("hysparse2-hybrid-loom", False, None),
