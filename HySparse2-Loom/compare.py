@@ -41,7 +41,7 @@ def validate_pair(base, loom):
     validate_protocol(base, loom)
 
 
-def validate_protocol(base, loom):
+def validate_training(base, other):
     for key in (
         "manifest_sha256",
         "tokens_per_step",
@@ -55,8 +55,12 @@ def validate_protocol(base, loom):
         "adamw",
         "grad_clip",
     ):
-        if base[key] != loom[key]:
+        if base[key] != other[key]:
             raise ValueError(f"Mismatched training protocol: {key}")
+
+
+def validate_protocol(base, loom):
+    validate_training(base, loom)
     for key, value in base["model"].items():
         if key not in ("intermediate_size", "residual_mode") and loom["model"][key] != value:
             raise ValueError(f"Mismatched backbone: {key}")

@@ -1,4 +1,4 @@
-"""Align mHC, full Loom and a Hybrid Loom or GR run by optimizer step and token count."""
+"""Align HySparse2 baselines and optional Qwen3.8-mHC by optimizer step and token count."""
 
 import argparse
 import csv
@@ -8,9 +8,9 @@ import statistics
 from pathlib import Path
 
 if __package__:
-    from .compare import read_run, validate_pair, validate_protocol
+    from .compare import read_run, validate_pair, validate_protocol, validate_training
 else:
-    from compare import read_run, validate_pair, validate_protocol
+    from compare import read_run, validate_pair, validate_protocol, validate_training
 
 
 def window(updates, first, last, cfg):
@@ -36,7 +36,7 @@ def window(updates, first, last, cfg):
     }
 
 
-def compare(baseline, loom, candidate, steps, *, gr=False):
+def compare(baseline, loom, candidate, steps, *, gr=False, qwen38=None):
     name = "gr" if gr else "hybrid"
     expected = "hysparse2-gr" if gr else "hysparse2-hybrid-loom"
     runs = {
@@ -62,6 +62,15 @@ def compare(baseline, loom, candidate, steps, *, gr=False):
                 raise ValueError(f"Hybrid Loom size mismatch: {k}")
         if h["model"]["loom_intermediate_size"] != b["model"]["intermediate_size"]:
             raise ValueError("Hybrid Loom FFN size differs")
+    if qwen38 is not None:
+        runs["qwen38"] = read_run(qwen38)
+        q = runs["qwen38"][0]
+        if q.get("architecture") != "qwen3.8-mhc" or q["model"]["residual_mode"] != "mhc":
+            raise ValueError("Expected Qwen3.8 with full mHC")
+        validate_training(a, q)
+        for key in ("vocab_size", "hidden_size", "tie_word_embeddings", "mhc_streams"):
+            if q["model"][key] != a["model"][key]:
+                raise ValueError(f"Qwen3.8 model mismatch: {key}")
     if b["model"].get("embed_address_norm", False) or any(
         cfg.get("loom_embed_bias_clip") is not None for cfg, _, _ in runs.values()
     ):
@@ -121,10 +130,16 @@ if __name__ == "__main__":
     candidate = parser.add_mutually_exclusive_group(required=True)
     candidate.add_argument("--hybrid", type=Path)
     candidate.add_argument("--gr", type=Path)
+    parser.add_argument("--qwen38", type=Path)
     parser.add_argument("--steps", type=int, default=2000)
     args = parser.parse_args()
     summary, rows = compare(
-        args.baseline, args.loom, args.gr or args.hybrid, args.steps, gr=args.gr is not None
+        args.baseline,
+        args.loom,
+        args.gr or args.hybrid,
+        args.steps,
+        gr=args.gr is not None,
+        qwen38=args.qwen38,
     )
     args.output_dir.mkdir(exist_ok=True, parents=True)
     (args.output_dir / "summary.json").write_text(

@@ -139,6 +139,18 @@ def test_matched_training_logs(tmp_path, variant):
     assert result["baseline"]["post_warmup"]["loss"] == 2
     assert rows[1][f"{variant}_val_loss"] == 2.25
     if variant == "gr":
+        qwen = tmp_path / "qwen38"
+        qwen.mkdir()
+        cfg, _ = ARCHITECTURES["qwen3.8-mhc"]
+        q = {**config, "architecture": "qwen3.8-mhc", "model": asdict(cfg())}
+        (qwen / "metrics.jsonl").write_bytes((runs[-1] / "metrics.jsonl").read_bytes())
+        (qwen / "config.json").write_text(json.dumps(q))
+        extra, _ = compare(*runs, steps=2, gr=True, qwen38=qwen)
+        assert extra["qwen38"]["val_loss"] == 2.25
+        q["manifest_sha256"] = "different"
+        (qwen / "config.json").write_text(json.dumps(q))
+        with pytest.raises(ValueError, match="manifest"):
+            compare(*runs, steps=2, gr=True, qwen38=qwen)
         config["model"]["intermediate_size"] -= 1
         (runs[-1] / "config.json").write_text(json.dumps(config))
         with pytest.raises(ValueError, match="substitution"):
