@@ -50,6 +50,10 @@ class NativeAdapter:
         return result.logits[:, -1], result.cache
 
 
+class Qwen38IntegralAdapter(NativeAdapter):
+    architecture = "qwen3.8-integral-mhc"
+
+
 class Qwen38Adapter(NativeAdapter):
     architecture = "qwen3.8-mhc"
 

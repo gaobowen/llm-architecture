@@ -6,6 +6,7 @@ from typing import Literal
 import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
 
 from HySparse2 import HySparse2ForCausalLM
 from HySparse2.mhc import HyperConnection
@@ -83,31 +84,44 @@ class Qwen38Config:
 
 @dataclass(frozen=True)
 class QwenCache:
-    # GDN stores raw convolution history and a recurrent state. Full layers store K/V.
-    layers: tuple[tuple[Tensor, Tensor], ...]
+    # GDN stores convolution history and one or two states. Full layers store K/V.
+    layers: tuple[tuple[Tensor, Tensor | tuple[Tensor, Tensor]], ...]
     length: int
 
 
-def recurrent_delta(q, k, v, g, beta, state=None):
+def normalized_heads(t, group):
+    t = t.float()
+    t = t * torch.rsqrt(t.square().sum(-1, keepdim=True) + 1e-6)
+    return t.repeat_interleave(group, dim=2)
+
+
+def recurrent_delta(q, k, v, g, beta, state=None, *, gates=None):
     """Differentiable reference for small CPU tests and one-token decoding."""
     dtype = v.dtype
     group = v.size(2) // q.size(2)
-
-    def normalize(t):
-        t = t.float()
-        t = t * torch.rsqrt(t.square().sum(-1, keepdim=True) + 1e-6)
-        return t.repeat_interleave(group, dim=2)
-
-    q, k = normalize(q) * (q.size(-1) ** -0.5), normalize(k)
+    q = normalized_heads(q, group) * (q.size(-1) ** -0.5)
+    k = normalized_heads(k, group)
     if state is None:
         state = q.new_zeros(q.size(0), q.size(2), q.size(-1), v.size(-1))
+        if gates is not None:
+            state = (state, torch.zeros_like(state))
+    if gates is not None:
+        gamma, lam = gates
+        state, slow = state
     outputs = []
     for i in range(q.size(1)):
         state = state * g[:, i, :, None, None].float().exp()
         key = k[:, i, :, :, None]
         error = v[:, i].float() - (state * key).sum(-2)
         state = state + key * (error * beta[:, i, :, None].float()).unsqueeze(-2)
-        outputs.append((state * q[:, i, :, :, None]).sum(-2))
+        read = state
+        if gates is not None:
+            # Integral DeltaNet, Eqs. 6-7. Only the readout mixes the states.
+            slow = torch.lerp(slow, state, lam[:, i].unsqueeze(-1))
+            read = torch.lerp(slow, state, gamma[:, i].unsqueeze(-1))
+        outputs.append((read * q[:, i, :, :, None]).sum(-2))
+    if gates is not None:
+        state = (state, slow)
     return torch.stack(outputs, dim=1).to(dtype), state
 
 
@@ -144,8 +158,21 @@ class GatedDeltaNet(nn.Module):
         self.dt_bias = nn.Parameter(torch.ones(cfg.linear_value_heads))
         self.norm = nn.RMSNorm(cfg.linear_head_dim, eps=cfg.norm_eps)
         self.out = nn.Linear(self.values, cfg.hidden_size, bias=False)
+        self.integration = None
 
     def forward(self, x, past, start, use_cache):
+        if (
+            self.integration is not None
+            and x.is_cuda
+            and torch.is_grad_enabled()
+            and past is None
+            and not use_cache
+        ):
+            # Recompute the two-state mixer during backward to bound activation memory.
+            return checkpoint(self._mix, x, None, False, use_reentrant=False)
+        return self._mix(x, past, use_cache)
+
+    def _mix(self, x, past, use_cache):
         cfg = self.cfg
         history = cfg.conv_kernel - 1
         raw = self.qkv(x).transpose(1, 2)
@@ -157,7 +184,11 @@ class GatedDeltaNet(nn.Module):
         )
         g = -self.log_rate.float().exp() * F.softplus(self.a(x).float() + self.dt_bias.float())
         beta = self.b(x).sigmoid()
-        y, state = delta_rule(q, k, v, g, beta, None if past is None else past[1], use_cache)
+        state = None if past is None else past[1]
+        if self.integration is None:
+            y, state = delta_rule(q, k, v, g, beta, state, use_cache)
+        else:
+            y, state = self.integration(x, q, k, v, g, beta, state, use_cache)
         z = self.z(x).view_as(y)
         y = (self.norm(y.float()) * F.silu(z.float())).flatten(-2)
         cache = (padded[..., -history:].clone(), state) if use_cache else None

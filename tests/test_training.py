@@ -159,6 +159,7 @@ def test_budget_and_manifest_checks(data_dir):
         ("hysparse2", False, None),
         ("hysparse2-gr", False, None),
         ("qwen3.8-mhc", False, None),
+        ("qwen3.8-integral-mhc", False, None),
         ("hysparse2-hybrid-loom", False, None),
         ("hysparse2-loom", False, None),
         ("hysparse2-loom", True, None),
@@ -171,7 +172,7 @@ def test_resume_matches_uninterrupted_run(
     # Keep the full stack of attention types, but avoid large checkpoints in CI.
     config_cls, _ = train.ARCHITECTURES[architecture]
     cfg = config_cls.tiny(vocab_size=97)
-    if architecture != "qwen3.8-mhc":
+    if hasattr(cfg, "sparse_layers_per_block"):
         cfg = replace(
             cfg,
             rope_dim=8,

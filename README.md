@@ -2,7 +2,7 @@
 
 在相同训练预算下比较语言模型架构。当前实验包括 HySparse2 的四路 mHC、Loom、GR 和 Qwen3.8 风格的混合注意力加 mHC。各组使用同一份分词结果、文档顺序和验证集。
 
-各架构的设计与实验记录按目录整理，见 [HySparse2](docs/HySparse2/README.md) 和 [HySparse2-Loom](docs/HySparse2-Loom/README.md)。
+各架构的设计与实验记录按目录整理，见 [HySparse2](docs/HySparse2/README.md)、[HySparse2-Loom](docs/HySparse2-Loom/README.md) 和 [Qwen3.8-mHC](docs/Qwen3.8-mHC/README.md)。
 
 ## 用 uv 准备环境
 
@@ -33,6 +33,27 @@ uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/train.py \
 ```
 
 使用 `--adapter qwen3.8-mhc` 加载检查点。支持 PPL、对数似然与普通增量生成。GDN 缓存由卷积历史和递推状态组成，全注意力层缓存各自的 K/V。HySparse2 专用的锚点 Top-K 指标和静态解码图不适用于此模型。
+
+## Qwen3.8-Integral-mHC 314M
+
+[积分读出](Qwen3_8-mHC/integral.py) 将 [Integral DeltaNet 论文](https://arxiv.org/abs/2611.32063) 式 6、7 应用于上述 15 个 GDN 层。保留原有按头衰减、分组 Q/K、FFN 和全注意力。每个值头新增一个 FP32 慢状态和两组独立的逐通道门，秩 128，初始时间尺度 1,024。共享权重按原顺序初始化，总参数量 313,768,262。CUDA BF16 训练对线性注意力模块做激活重计算。
+
+使用上节的 uv 环境和 `gdn` 依赖。[官方代码](https://github.com/junsoo424/Integral-DeltaNet/tree/f6ec94e15d7b4a3eaea5d8b888168a2e1a7b7ac9) 没有 Python 打包配置，单独检出固定版本，使用其分块读出与扫描算子。每个新终端都需要设置 `PYTHONPATH`，包括使用 `--adapter qwen3.8-integral-mhc` 评测时。
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+IDN="$PWD/runs/deps/Integral-DeltaNet-f6ec94e"
+test -d "$IDN/.git" || git clone https://github.com/junsoo424/Integral-DeltaNet.git "$IDN"
+git -C "$IDN" checkout --detach f6ec94e15d7b4a3eaea5d8b888168a2e1a7b7ac9
+export PYTHONPATH="$IDN${PYTHONPATH:+:$PYTHONPATH}"
+uv run --no-sync pytest -qs tests/test_integral.py
+RUN="runs/qwen38-integral-mhc-314m-$(date +%Y%m%d-%H%M%S)"
+uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/train.py \
+  --architecture qwen3.8-integral-mhc --residual-mode mhc --device cuda --precision bf16 \
+  --data-dir "$DATA_DIR/processed/smollm2" --output-dir "$RUN/train" \
+  --seed 42 --seq-len 2048 --batch-size 4 --grad-accum 3 --stop-after 2000 \
+  --lr 0.001 --grad-clip 1.0 --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100
+```
 
 ## HySparse2 稠密模型
 

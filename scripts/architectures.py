@@ -15,5 +15,6 @@ HYSPARSE_ARCHITECTURES = {
 }
 ARCHITECTURES = {
     **HYSPARSE_ARCHITECTURES,
+    "qwen3.8-integral-mhc": (qwen.IntegralConfig, qwen.IntegralForCausalLM),
     "qwen3.8-mhc": (qwen.Qwen38Config, qwen.Qwen38ForCausalLM),
 }
