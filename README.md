@@ -36,6 +36,8 @@ uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/train.py \
 
 ## Qwen3.8-Integral-mHC 314M
 
+[八卡 2,000 步对照报告](docs/Qwen3.8-Integral-mHC/README.md) 包含训练曲线、完整验证集及分领域 PPL、四种上下文长度下的慢状态读出消融。
+
 [积分读出](Qwen3_8-mHC/integral.py) 将 [Integral DeltaNet 论文](https://arxiv.org/abs/2611.32063) 式 6、7 应用于上述 15 个 GDN 层。保留原有按头衰减、分组 Q/K、FFN 和全注意力。每个值头新增一个 FP32 慢状态和两组独立的逐通道门，秩 128，初始时间尺度 1,024。共享权重按原顺序初始化，总参数量 313,768,262。CUDA BF16 训练对线性注意力模块做激活重计算。
 
 使用上节的 uv 环境和 `gdn` 依赖。[官方代码](https://github.com/junsoo424/Integral-DeltaNet/tree/f6ec94e15d7b4a3eaea5d8b888168a2e1a7b7ac9) 没有 Python 打包配置，单独检出固定版本，使用其分块读出与扫描算子。每个新终端都需要设置 `PYTHONPATH`，包括使用 `--adapter qwen3.8-integral-mhc` 评测时。

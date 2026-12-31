@@ -1,0 +1,322 @@
+{
+  "steps": 2000,
+  "tokens": 393216000,
+  "validation_steps": [
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    800,
+    900,
+    1000,
+    1100,
+    1200,
+    1300,
+    1400,
+    1500,
+    1600,
+    1700,
+    1800,
+    1900,
+    2000
+  ],
+  "baseline": {
+    "config": {
+      "model": {
+        "vocab_size": 49152,
+        "hidden_size": 1024,
+        "intermediate_size": 2704,
+        "num_layers": 20,
+        "num_heads": 6,
+        "num_kv_heads": 1,
+        "head_dim": 192,
+        "rope_dim": 48,
+        "rope_theta": 10000000.0,
+        "linear_key_heads": 3,
+        "linear_value_heads": 9,
+        "linear_head_dim": 128,
+        "conv_kernel": 4,
+        "norm_eps": 1e-06,
+        "tie_word_embeddings": true,
+        "residual_mode": "mhc",
+        "mhc_streams": 4,
+        "sinkhorn_iterations": 20
+      },
+      "layout": {
+        "batch_size": 4,
+        "seq_len": 2048,
+        "world_size": 8,
+        "grad_accum": 3
+      },
+      "tokens_per_step": 196608,
+      "wsd": {
+        "total_steps": 67857,
+        "warmup_steps": 1357,
+        "decay_steps": 13571,
+        "peak_lr": 0.001,
+        "min_lr_ratio": 0.1
+      },
+      "muon": {
+        "lr": 0.001,
+        "weight_decay": 0.1,
+        "momentum": 0.95,
+        "nesterov": true,
+        "ns_coefficients": [
+          3.4445,
+          -4.775,
+          2.0315
+        ],
+        "eps": 1e-07,
+        "ns_steps": 5,
+        "adjust_lr_fn": "match_rms_adamw"
+      },
+      "adamw": {
+        "lr": 0.001,
+        "betas": [
+          0.9,
+          0.95
+        ],
+        "eps": 1e-08,
+        "weight_decay": 0.0,
+        "amsgrad": false,
+        "maximize": false,
+        "foreach": null,
+        "capturable": false,
+        "differentiable": false,
+        "fused": null,
+        "decoupled_weight_decay": true
+      },
+      "grad_clip": 1.0,
+      "seed": 42,
+      "device": "cuda",
+      "precision": "bf16",
+      "manifest_sha256": "a6b649f342e53252dbd65f660106d6a6d07ac6f8840a743b3e7a91aa1cffd1a9",
+      "eval_batches": 3,
+      "architecture": "qwen3.8-mhc",
+      "git": {
+        "commit": "6cceb81056ea056589628e060d8d55bbdb1516db",
+        "dirty": false
+      }
+    },
+    "peak_bytes_per_rank": [
+      34496578560,
+      34496578560,
+      34496578560,
+      34496578560,
+      34496578560,
+      34496578560,
+      34496578560,
+      34496578560
+    ],
+    "max_peak_gib": 32.127442359924316,
+    "val_loss": 3.012781778971354,
+    "all": {
+      "first_step": 1,
+      "last_step": 2000,
+      "steps": 2000,
+      "loss": 4.48274739119783,
+      "loss_std": 1.9256974668496813,
+      "grad_median": 0.41816574335098267,
+      "grad_p95": 2.6548386812210083,
+      "grad_max": 12.665116310119629,
+      "grad_max_step": 75,
+      "clipped": 238,
+      "tokens_per_second": 97848.01260224546,
+      "loop_seconds": 4018.640640136786
+    },
+    "last_100": {
+      "first_step": 1901,
+      "last_step": 2000,
+      "steps": 100,
+      "loss": 3.174318639114499,
+      "loss_std": 0.23539548308178232,
+      "grad_median": 0.24280092865228653,
+      "grad_p95": 0.6021365582942962,
+      "grad_max": 1.5080751180648804,
+      "grad_max_step": 1935,
+      "clipped": 2,
+      "tokens_per_second": 98899.0983585931,
+      "loop_seconds": 198.79655453190207
+    },
+    "warmup": {
+      "first_step": 1,
+      "last_step": 1357,
+      "steps": 1357,
+      "loss": 5.067812412691714,
+      "loss_std": 2.0935022704940796,
+      "grad_median": 0.5955650806427002,
+      "grad_p95": 2.7822569847106933,
+      "grad_max": 12.665116310119629,
+      "grad_max_step": 75,
+      "clipped": 231,
+      "tokens_per_second": 97363.71499048054,
+      "loop_seconds": 2740.2103137301747
+    },
+    "post_warmup": {
+      "first_step": 1358,
+      "last_step": 2000,
+      "steps": 643,
+      "loss": 3.248014523130646,
+      "loss_std": 0.19491717751258028,
+      "grad_median": 0.2610201835632324,
+      "grad_p95": 0.4378150194883347,
+      "grad_max": 3.0000452995300293,
+      "grad_max_step": 1407,
+      "clipped": 7,
+      "tokens_per_second": 98886.06472230371,
+      "loop_seconds": 1278.4303264066111
+    }
+  },
+  "integral": {
+    "config": {
+      "model": {
+        "vocab_size": 49152,
+        "hidden_size": 1024,
+        "intermediate_size": 2704,
+        "num_layers": 20,
+        "num_heads": 6,
+        "num_kv_heads": 1,
+        "head_dim": 192,
+        "rope_dim": 48,
+        "rope_theta": 10000000.0,
+        "linear_key_heads": 3,
+        "linear_value_heads": 9,
+        "linear_head_dim": 128,
+        "conv_kernel": 4,
+        "norm_eps": 1e-06,
+        "tie_word_embeddings": true,
+        "residual_mode": "mhc",
+        "mhc_streams": 4,
+        "sinkhorn_iterations": 20,
+        "integration_rank": 128,
+        "integration_tau": 1024.0
+      },
+      "layout": {
+        "batch_size": 4,
+        "seq_len": 2048,
+        "world_size": 8,
+        "grad_accum": 3
+      },
+      "tokens_per_step": 196608,
+      "wsd": {
+        "total_steps": 67857,
+        "warmup_steps": 1357,
+        "decay_steps": 13571,
+        "peak_lr": 0.001,
+        "min_lr_ratio": 0.1
+      },
+      "muon": {
+        "lr": 0.001,
+        "weight_decay": 0.1,
+        "momentum": 0.95,
+        "nesterov": true,
+        "ns_coefficients": [
+          3.4445,
+          -4.775,
+          2.0315
+        ],
+        "eps": 1e-07,
+        "ns_steps": 5,
+        "adjust_lr_fn": "match_rms_adamw"
+      },
+      "adamw": {
+        "lr": 0.001,
+        "betas": [
+          0.9,
+          0.95
+        ],
+        "eps": 1e-08,
+        "weight_decay": 0.0,
+        "amsgrad": false,
+        "maximize": false,
+        "foreach": null,
+        "capturable": false,
+        "differentiable": false,
+        "fused": null,
+        "decoupled_weight_decay": true
+      },
+      "grad_clip": 1.0,
+      "seed": 42,
+      "device": "cuda",
+      "precision": "bf16",
+      "manifest_sha256": "a6b649f342e53252dbd65f660106d6a6d07ac6f8840a743b3e7a91aa1cffd1a9",
+      "eval_batches": 3,
+      "architecture": "qwen3.8-integral-mhc",
+      "git": {
+        "commit": "5a60632f466a48a59880481d390fb1e0075fbdee",
+        "dirty": false
+      }
+    },
+    "peak_bytes_per_rank": [
+      29843830784,
+      29843830784,
+      29843830784,
+      29843830784,
+      29843830784,
+      29843830784,
+      29843830784,
+      29843830784
+    ],
+    "max_peak_gib": 27.794233322143555,
+    "val_loss": 3.0359745025634766,
+    "all": {
+      "first_step": 1,
+      "last_step": 2000,
+      "steps": 2000,
+      "loss": 4.483725384280086,
+      "loss_std": 1.9264157649258145,
+      "grad_median": 0.4156045466661453,
+      "grad_p95": 2.6454909205436707,
+      "grad_max": 12.443158149719238,
+      "grad_max_step": 75,
+      "clipped": 232,
+      "tokens_per_second": 80624.24478003023,
+      "loop_seconds": 4877.143358958885
+    },
+    "last_100": {
+      "first_step": 1901,
+      "last_step": 2000,
+      "steps": 100,
+      "loss": 3.172408089786768,
+      "loss_std": 0.23609846300267298,
+      "grad_median": 0.23884037137031555,
+      "grad_p95": 0.5636362731456757,
+      "grad_max": 1.3338713645935059,
+      "grad_max_step": 1935,
+      "clipped": 1,
+      "tokens_per_second": 82185.38111611678,
+      "loop_seconds": 239.22502679913305
+    },
+    "warmup": {
+      "first_step": 1,
+      "last_step": 1357,
+      "steps": 1357,
+      "loss": 5.0698166879644795,
+      "loss_std": 2.0935027830274193,
+      "grad_median": 0.5961735248565674,
+      "grad_p95": 2.7726075649261475,
+      "grad_max": 12.443158149719238,
+      "grad_max_step": 75,
+      "clipped": 226,
+      "tokens_per_second": 80089.56561636228,
+      "loop_seconds": 3331.233650061069
+    },
+    "post_warmup": {
+      "first_step": 1358,
+      "last_step": 2000,
+      "steps": 643,
+      "loss": 3.2468266298481687,
+      "loss_std": 0.19673519530307498,
+      "grad_median": 0.25828418135643005,
+      "grad_p95": 0.40639100670814515,
+      "grad_max": 2.289469003677368,
+      "grad_max_step": 1407,
+      "clipped": 6,
+      "tokens_per_second": 81776.40859124473,
+      "loop_seconds": 1545.909708897816
+    }
+  }
+}

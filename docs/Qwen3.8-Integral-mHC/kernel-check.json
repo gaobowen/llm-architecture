@@ -1,0 +1,42 @@
+{
+  "integral_deltanet": "f6ec94e15d7b4a3eaea5d8b888168a2e1a7b7ac9",
+  "device": "A100",
+  "precision": "bf16",
+  "metric": "relative L2 vs FP32 recurrent reference with BF16 Q/K/V and beta",
+  "cases": [
+    {
+      "length": 80,
+      "nonzero_initial_states": false,
+      "gate_values": "timescale initialization",
+      "errors": {
+        "output": 0.00412185,
+        "fast": 0.00238029,
+        "slow": 0.00290212,
+        "dq": 0.00424432,
+        "dk": 0.00418386,
+        "dv": 0.00417165,
+        "dg": 0.00150263,
+        "dbeta": 0.00425681,
+        "dgamma": 0.00340625,
+        "dlambda": 0.00397273
+      }
+    },
+    {
+      "length": 73,
+      "nonzero_initial_states": true,
+      "gate_values": "random",
+      "errors": {
+        "output": 0.00475579,
+        "fast": 0.00366952,
+        "slow": 0.00373804,
+        "dq": 0.00478349,
+        "dk": 0.00483241,
+        "dv": 0.00444699,
+        "dg": 0.00404206,
+        "dbeta": 0.00492056,
+        "dgamma": 0.00450465,
+        "dlambda": 0.00445637
+      }
+    }
+  ]
+}

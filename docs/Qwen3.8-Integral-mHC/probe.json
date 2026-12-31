@@ -1,0 +1,340 @@
+{
+  "step": 2000,
+  "validation_tokens": 196608,
+  "manifest_sha256": "a6b649f342e53252dbd65f660106d6a6d07ac6f8840a743b3e7a91aa1cffd1a9",
+  "precision": "bf16",
+  "by_length": {
+    "2048": {
+      "loss": 3.0359745025634766,
+      "fast_only_loss": 3.0525569915771484,
+      "fast_only_minus_normal": 0.016582489013671875,
+      "gate_means": [
+        {
+          "layer": 1,
+          "slow_read": 0.010676342450266023,
+          "integration_rate": 0.0020343832899676986
+        },
+        {
+          "layer": 2,
+          "slow_read": 0.0034591252065707522,
+          "integration_rate": 0.0013272271101170926
+        },
+        {
+          "layer": 3,
+          "slow_read": 0.002324328974661637,
+          "integration_rate": 0.0014024706906208657
+        },
+        {
+          "layer": 5,
+          "slow_read": 0.002998554699518078,
+          "integration_rate": 0.0011314591302931628
+        },
+        {
+          "layer": 6,
+          "slow_read": 0.0028299102130825045,
+          "integration_rate": 0.0012629667977942026
+        },
+        {
+          "layer": 7,
+          "slow_read": 0.002597549087474654,
+          "integration_rate": 0.002225439338298483
+        },
+        {
+          "layer": 9,
+          "slow_read": 0.0060257937330210785,
+          "integration_rate": 0.0010117721628473979
+        },
+        {
+          "layer": 10,
+          "slow_read": 0.008231142496394473,
+          "integration_rate": 0.0010420630952108453
+        },
+        {
+          "layer": 11,
+          "slow_read": 0.015894167813253285,
+          "integration_rate": 0.00113521463070636
+        },
+        {
+          "layer": 13,
+          "slow_read": 0.009514676116118895,
+          "integration_rate": 0.0009950314454510406
+        },
+        {
+          "layer": 14,
+          "slow_read": 0.008519692104584229,
+          "integration_rate": 0.0018312354052905263
+        },
+        {
+          "layer": 15,
+          "slow_read": 0.00835605915102121,
+          "integration_rate": 0.0012378345834346532
+        },
+        {
+          "layer": 17,
+          "slow_read": 0.004124263455916085,
+          "integration_rate": 0.0020272638569202098
+        },
+        {
+          "layer": 18,
+          "slow_read": 0.004684180119534872,
+          "integration_rate": 0.00214406182989842
+        },
+        {
+          "layer": 19,
+          "slow_read": 0.006481864747974465,
+          "integration_rate": 0.0024010796769554756
+        }
+      ],
+      "baseline_loss": 3.012781778971354
+    },
+    "512": {
+      "loss": 3.183300336201986,
+      "fast_only_loss": 3.1963609059651694,
+      "fast_only_minus_normal": 0.013060569763183594,
+      "gate_means": [
+        {
+          "layer": 1,
+          "slow_read": 0.010676342450266023,
+          "integration_rate": 0.0020343832899676986
+        },
+        {
+          "layer": 2,
+          "slow_read": 0.003441941866964307,
+          "integration_rate": 0.0013266652809629108
+        },
+        {
+          "layer": 3,
+          "slow_read": 0.0023188412882209656,
+          "integration_rate": 0.0013986020325968617
+        },
+        {
+          "layer": 5,
+          "slow_read": 0.002975686968423354,
+          "integration_rate": 0.001128722176534108
+        },
+        {
+          "layer": 6,
+          "slow_read": 0.002789483530334335,
+          "integration_rate": 0.0012645362413874397
+        },
+        {
+          "layer": 7,
+          "slow_read": 0.0025796449776966717,
+          "integration_rate": 0.0022335268752943136
+        },
+        {
+          "layer": 9,
+          "slow_read": 0.005996348685237761,
+          "integration_rate": 0.00102307143490718
+        },
+        {
+          "layer": 10,
+          "slow_read": 0.008259230857157875,
+          "integration_rate": 0.001052588923315004
+        },
+        {
+          "layer": 11,
+          "slow_read": 0.015784827534462087,
+          "integration_rate": 0.0011999934646297632
+        },
+        {
+          "layer": 13,
+          "slow_read": 0.009495952507877865,
+          "integration_rate": 0.0010008393134367398
+        },
+        {
+          "layer": 14,
+          "slow_read": 0.00848728162647202,
+          "integration_rate": 0.0018960129928847808
+        },
+        {
+          "layer": 15,
+          "slow_read": 0.008263457634660996,
+          "integration_rate": 0.0012615129972337765
+        },
+        {
+          "layer": 17,
+          "slow_read": 0.0041051708497173225,
+          "integration_rate": 0.0020582318161963126
+        },
+        {
+          "layer": 18,
+          "slow_read": 0.0046710208839485946,
+          "integration_rate": 0.0021774217374354535
+        },
+        {
+          "layer": 19,
+          "slow_read": 0.006532680135945574,
+          "integration_rate": 0.0024386193326055034
+        }
+      ],
+      "baseline_loss": 3.1582349141438804
+    },
+    "4096": {
+      "loss": 3.034792900085449,
+      "fast_only_loss": 3.055209159851074,
+      "fast_only_minus_normal": 0.020416259765625,
+      "gate_means": [
+        {
+          "layer": 1,
+          "slow_read": 0.010676342450266023,
+          "integration_rate": 0.0020343832899676986
+        },
+        {
+          "layer": 2,
+          "slow_read": 0.0034622464024429817,
+          "integration_rate": 0.0013273460780938715
+        },
+        {
+          "layer": 3,
+          "slow_read": 0.0023254217026788455,
+          "integration_rate": 0.001403195034344373
+        },
+        {
+          "layer": 5,
+          "slow_read": 0.0030142133795563737,
+          "integration_rate": 0.0011373815210576049
+        },
+        {
+          "layer": 6,
+          "slow_read": 0.0028194225782557625,
+          "integration_rate": 0.0012643657633605277
+        },
+        {
+          "layer": 7,
+          "slow_read": 0.002614203836241269,
+          "integration_rate": 0.0022398715194044466
+        },
+        {
+          "layer": 9,
+          "slow_read": 0.00605680504946814,
+          "integration_rate": 0.0010092678984326827
+        },
+        {
+          "layer": 10,
+          "slow_read": 0.008259078159379318,
+          "integration_rate": 0.0010454072394426254
+        },
+        {
+          "layer": 11,
+          "slow_read": 0.015950279721688037,
+          "integration_rate": 0.0011275179751219745
+        },
+        {
+          "layer": 13,
+          "slow_read": 0.009552652263553325,
+          "integration_rate": 0.0009931381573946563
+        },
+        {
+          "layer": 14,
+          "slow_read": 0.008667214651672387,
+          "integration_rate": 0.0018311751623464637
+        },
+        {
+          "layer": 15,
+          "slow_read": 0.00841736923738141,
+          "integration_rate": 0.001234160072858293
+        },
+        {
+          "layer": 17,
+          "slow_read": 0.0041624100226903046,
+          "integration_rate": 0.0020353596542164727
+        },
+        {
+          "layer": 18,
+          "slow_read": 0.004768649657420288,
+          "integration_rate": 0.0021608964732069244
+        },
+        {
+          "layer": 19,
+          "slow_read": 0.00656346061268831,
+          "integration_rate": 0.0024338035079199075
+        }
+      ],
+      "baseline_loss": 3.0110244750976562
+    },
+    "8192": {
+      "loss": 3.073397954305013,
+      "fast_only_loss": 3.1014893849690757,
+      "fast_only_minus_normal": 0.0280914306640625,
+      "gate_means": [
+        {
+          "layer": 1,
+          "slow_read": 0.010676342450266023,
+          "integration_rate": 0.0020343832899676986
+        },
+        {
+          "layer": 2,
+          "slow_read": 0.003463807208911756,
+          "integration_rate": 0.0013274061133140118
+        },
+        {
+          "layer": 3,
+          "slow_read": 0.002325931110248184,
+          "integration_rate": 0.0014035573828883976
+        },
+        {
+          "layer": 5,
+          "slow_read": 0.0030431956169905705,
+          "integration_rate": 0.0011429215968357341
+        },
+        {
+          "layer": 6,
+          "slow_read": 0.0028158001709986387,
+          "integration_rate": 0.0012653561075560904
+        },
+        {
+          "layer": 7,
+          "slow_read": 0.002627262567682138,
+          "integration_rate": 0.0022542410002785312
+        },
+        {
+          "layer": 9,
+          "slow_read": 0.006085165969526154,
+          "integration_rate": 0.0010053504220152265
+        },
+        {
+          "layer": 10,
+          "slow_read": 0.008296776304177461,
+          "integration_rate": 0.0010494652773161569
+        },
+        {
+          "layer": 11,
+          "slow_read": 0.01602195765785776,
+          "integration_rate": 0.0011164376725015122
+        },
+        {
+          "layer": 13,
+          "slow_read": 0.009592916370363193,
+          "integration_rate": 0.0009909129693633021
+        },
+        {
+          "layer": 14,
+          "slow_read": 0.008858591884363094,
+          "integration_rate": 0.0018363466801812295
+        },
+        {
+          "layer": 15,
+          "slow_read": 0.008461372732213911,
+          "integration_rate": 0.001232413676568623
+        },
+        {
+          "layer": 17,
+          "slow_read": 0.004209078571010765,
+          "integration_rate": 0.002057130841239012
+        },
+        {
+          "layer": 18,
+          "slow_read": 0.004862981969072295,
+          "integration_rate": 0.0022006707473301653
+        },
+        {
+          "layer": 19,
+          "slow_read": 0.0066793417733545446,
+          "integration_rate": 0.0024929828920199322
+        }
+      ],
+      "baseline_loss": 3.050281842549642
+    }
+  }
+}
