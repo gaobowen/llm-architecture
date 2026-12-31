@@ -55,6 +55,17 @@ uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/train.py \
   --lr 0.001 --grad-clip 1.0 --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100
 ```
 
+用相同步数的原版日志进行对比，`BASE` 指向原版运行目录。第二条命令在同一检查点上对比正常读出与只读快状态的验证 Loss，统计逐层慢状态读出权重与积分率。仅推理时更改读出门，使用相同内核，保留检查点不变。每卡每批的 8,192 个预测目标保持原顺序，按指定长度重新分段。结果用于检查可见上下文长度对 Loss 的影响。
+
+```bash
+uv run --no-sync python Qwen3_8-mHC/compare_integral.py --steps 2000 \
+  --baseline "$BASE/train" --integral "$RUN/train" --output-dir "$RUN/comparison"
+uv run --no-sync torchrun --standalone --nproc-per-node=8 Qwen3_8-mHC/probe_integral.py \
+  --baseline-checkpoint "$BASE/train/latest.pt" --lengths 2048 512 4096 8192 \
+  --checkpoint "$RUN/train/latest.pt" --data-dir "$DATA_DIR/processed/smollm2" \
+  --output "$RUN/probe.json"
+```
+
 ## HySparse2 稠密模型
 
 [模型实现](HySparse2/)提供约 3.05 亿参数的默认配置和约 791 万参数的 `tiny` 配置。两者默认使用 4 路 mHC，按 HySparse2 论文固定残差混合矩阵为单位阵。两者共用 SmolLM2 的 49,152 词表，输入嵌入与输出头共享权重。[架构与实现取舍](docs/HySparse2/hysparse2.md)记录了层布局、mHC、分块选点和缓存语义。

@@ -129,3 +129,89 @@ def test_triton_against_reference(carry):
         err = (a.float() - b.float()).norm() / b.float().norm()
         print(f"carry={carry} {name} relative L2={err.item():.6g}")
         assert err.item() < 0.035, (name, err)
+
+
+@torch.no_grad()
+def test_readout_probe_disables_only_slow_read():
+    probe = import_module("Qwen3_8-mHC.probe_integral").readout_probe
+    cfg = Config.tiny(vocab_size=59)
+    model = Model(cfg).eval()
+    tokens = torch.randint(59, (2, 13))
+    base = BaseModel(BaseConfig.tiny(vocab_size=59)).eval()
+    base.load_state_dict({k: v for k, v in model.state_dict().items() if ".integration." not in k})
+    for m in model.modules():
+        if isinstance(m, impl.ChannelGate):
+            m.bias.zero_()
+    outputs = []
+
+    def evaluate():
+        outputs.append(model(tokens).logits)
+        return outputs[-1].mean().item()
+
+    result = probe(model, evaluate)
+    assert len(result["gate_means"]) == 3
+    assert all(r["slow_read"] == r["integration_rate"] == 0.5 for r in result["gate_means"])
+    torch.testing.assert_close(outputs[0], model(tokens).logits)
+    torch.testing.assert_close(outputs[1], base(tokens).logits)
+    assert not torch.allclose(*outputs)
+
+
+def test_comparison_checks_model_and_training_protocol(tmp_path):
+    import json
+
+    compare = import_module("Qwen3_8-mHC.compare_integral").compare
+    paths = [tmp_path / arch for arch in ("qwen3.8-mhc", ARCH)]
+    for path in paths:
+        path.mkdir()
+        config = {
+            "architecture": path.name,
+            "model": asdict(ARCHITECTURES[path.name][0]()),
+            "manifest_sha256": "dataset",
+            "layout": {"world_size": 1},
+            "tokens_per_step": 64,
+            "eval_batches": 1,
+            "seed": 42,
+            "precision": "bf16",
+            "device": "cuda",
+            "wsd": {"warmup_steps": 0},
+            "muon": {},
+            "adamw": {},
+            "grad_clip": 1.0,
+        }
+        (path / "config.json").write_text(json.dumps(config))
+        event = {
+            "event": "train",
+            "step": 1,
+            "lr": 0.001,
+            "tokens": 64,
+            "loss": 3.0,
+            "grad_norm": 0.5,
+            "tokens_per_second": 50,
+            "max_peak_bytes": 4,
+            "peak_bytes_per_rank": [4],
+        }
+        (path / "metrics.jsonl").write_text(json.dumps(event) + "\n")
+    summary, rows = compare(*paths, steps=1)
+    assert summary["tokens"] == 64 and rows[0]["integral_loss"] == 3
+    for key, value in [("seed", 0), ("model", dict(config["model"], intermediate_size=512))]:
+        (paths[1] / "config.json").write_text(json.dumps({**config, key: value}))
+        with pytest.raises(ValueError):
+            compare(*paths, steps=1)
+
+
+def test_probe_resegmentation_preserves_targets():
+    import numpy as np
+
+    probe = import_module("Qwen3_8-mHC.probe_integral")
+    original = probe.BatchLayout(4, 32, 2, 3)
+    tokens = np.arange(1024)
+    for length in (8, 32, 64, 128):
+        layout = probe.resegment(original, length)
+        for rank in range(2):
+            for i in range(3):
+                ref = original.batch(tokens, i, rank, "cpu")
+                batch = layout.batch(tokens, i, rank, "cpu")
+                for a, b in zip(ref, batch, strict=True):
+                    assert torch.equal(a.flatten(), b.flatten())
+    with pytest.raises(ValueError):
+        probe.resegment(original, 31)

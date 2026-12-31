@@ -75,6 +75,12 @@ def compare(baseline, loom, candidate, steps, *, gr=False, qwen38=None):
         cfg.get("loom_embed_bias_clip") is not None for cfg, _, _ in runs.values()
     ):
         raise ValueError("Use the original global-clipping Loom comparison")
+    return summarize_runs(runs, steps)
+
+
+def summarize_runs(runs, steps):
+    """Align already protocol-checked runs around the baseline."""
+    a = runs["baseline"][0]
     if steps < 1 or any(len(u) < steps for _, u, _ in runs.values()):
         raise ValueError("Missing requested optimizer steps")
     points = {i for i in runs["baseline"][2] if i <= steps}
