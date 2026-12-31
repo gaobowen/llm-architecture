@@ -1,0 +1,315 @@
+{
+  "config": {
+    "git": {
+      "commit": "e9819636072c7755610e3314528fd7d641c6dca6",
+      "dirty": false
+    },
+    "adapter": "qwen3.8-mhc",
+    "step": 2000,
+    "manifest_sha256": "79ed1f333eb3a07a009bf89cbfe3c6b7f722b8c14fb30c73f7ed0bdb7b5474a5",
+    "seed": 42,
+    "pairs_per_task": 100,
+    "lengths": [
+      2048,
+      4096,
+      8192,
+      16384
+    ],
+    "precision": "bf16",
+    "world_size": 8,
+    "batch_size": 4,
+    "candidates": 16,
+    "separator": ": ",
+    "checkpoint_sha256": "ddacc625256824a2bf6759a9f28f78e2860a71ba1296b026d4b205c5942529dc"
+  },
+  "results": [
+    {
+      "length": 2048,
+      "tasks": {
+        "niah_multivalue": {
+          "pairs": 100,
+          "recall_at_n": 0.255,
+          "alternate_recall_at_n": 0.2585,
+          "pair_accuracy": 0.64,
+          "margin_nats": 0.009876818587382622,
+          "chance_recall": 0.25
+        },
+        "niah_multiquery": {
+          "pairs": 100,
+          "recall_at_n": 0.2509166666666667,
+          "alternate_recall_at_n": 0.2525,
+          "pair_accuracy": 0.61,
+          "margin_nats": 0.008771995643774668,
+          "chance_recall": 0.25
+        }
+      },
+      "ranks": [
+        {
+          "seconds": 6.522095158929005,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 4318074880
+        },
+        {
+          "seconds": 6.59920873795636,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 4318074880
+        },
+        {
+          "seconds": 6.5464535660576075,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 4318074880
+        },
+        {
+          "seconds": 6.617949824081734,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 4318074880
+        },
+        {
+          "seconds": 6.196290326071903,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 4318074880
+        },
+        {
+          "seconds": 6.110564400907606,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 4318074880
+        },
+        {
+          "seconds": 6.182710759807378,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 4318074880
+        },
+        {
+          "seconds": 6.176334749907255,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 4318074880
+        }
+      ],
+      "sha256": "72c008914d83147be7041e9cf3df00935311fed290015fa91ee468ad5622fd37"
+    },
+    {
+      "length": 4096,
+      "tasks": {
+        "niah_multivalue": {
+          "pairs": 100,
+          "recall_at_n": 0.24308333333333335,
+          "alternate_recall_at_n": 0.23516666666666666,
+          "pair_accuracy": 0.64,
+          "margin_nats": 0.00987609248359999,
+          "chance_recall": 0.25
+        },
+        "niah_multiquery": {
+          "pairs": 100,
+          "recall_at_n": 0.2520833333333333,
+          "alternate_recall_at_n": 0.24766666666666665,
+          "pair_accuracy": 0.67,
+          "margin_nats": 0.014804550071557376,
+          "chance_recall": 0.25
+        }
+      },
+      "ranks": [
+        {
+          "seconds": 5.997135541168973,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 6957449216
+        },
+        {
+          "seconds": 6.025633541168645,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 6957449216
+        },
+        {
+          "seconds": 5.978655192069709,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 6957449216
+        },
+        {
+          "seconds": 6.033769366098568,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 6957449216
+        },
+        {
+          "seconds": 5.510012787999585,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 6957449216
+        },
+        {
+          "seconds": 5.515278042061254,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 6957449216
+        },
+        {
+          "seconds": 5.535643332870677,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 6957449216
+        },
+        {
+          "seconds": 5.531224251026288,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 6957449216
+        }
+      ],
+      "sha256": "5b5221553c7408c930172619fe6b1cc52e76c0f08aca26f50d80103eff04a9ae"
+    },
+    {
+      "length": 8192,
+      "tasks": {
+        "niah_multivalue": {
+          "pairs": 100,
+          "recall_at_n": 0.2519166666666667,
+          "alternate_recall_at_n": 0.24283333333333335,
+          "pair_accuracy": 0.66,
+          "margin_nats": 0.008400956660509138,
+          "chance_recall": 0.25
+        },
+        "niah_multiquery": {
+          "pairs": 100,
+          "recall_at_n": 0.24975000000000003,
+          "alternate_recall_at_n": 0.2525,
+          "pair_accuracy": 0.6,
+          "margin_nats": 0.014839086085557897,
+          "chance_recall": 0.25
+        }
+      },
+      "ranks": [
+        {
+          "seconds": 10.619944368023425,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 12236197888
+        },
+        {
+          "seconds": 10.664927631150931,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 12236197888
+        },
+        {
+          "seconds": 10.64680594787933,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 12236197888
+        },
+        {
+          "seconds": 10.662003930890933,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 12236197888
+        },
+        {
+          "seconds": 9.734861990902573,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 12236197888
+        },
+        {
+          "seconds": 9.846261988859624,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 12236197888
+        },
+        {
+          "seconds": 9.783869012957439,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 12236197888
+        },
+        {
+          "seconds": 9.73749951296486,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 12236197888
+        }
+      ],
+      "sha256": "9d552885f00169796660ab9ca6dfb4a21a17ee5a0f48db8b95f6e4c53ea04231"
+    },
+    {
+      "length": 16384,
+      "tasks": {
+        "niah_multivalue": {
+          "pairs": 100,
+          "recall_at_n": 0.24258333333333332,
+          "alternate_recall_at_n": 0.24666666666666667,
+          "pair_accuracy": 0.51,
+          "margin_nats": -0.0012525603870550794,
+          "chance_recall": 0.25
+        },
+        "niah_multiquery": {
+          "pairs": 100,
+          "recall_at_n": 0.27608333333333335,
+          "alternate_recall_at_n": 0.2755,
+          "pair_accuracy": 0.57,
+          "margin_nats": 0.005916984061400101,
+          "chance_recall": 0.25
+        }
+      },
+      "ranks": [
+        {
+          "seconds": 20.26235276600346,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 22793695232
+        },
+        {
+          "seconds": 20.30439066211693,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 22793695232
+        },
+        {
+          "seconds": 20.32468120404519,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 22793695232
+        },
+        {
+          "seconds": 20.269015182042494,
+          "examples": 52,
+          "reused": 0,
+          "peak_bytes": 22793695232
+        },
+        {
+          "seconds": 18.47474490199238,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 22793695232
+        },
+        {
+          "seconds": 18.823014369001612,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 22793695232
+        },
+        {
+          "seconds": 18.66931569110602,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 22793695232
+        },
+        {
+          "seconds": 18.541262481128797,
+          "examples": 48,
+          "reused": 0,
+          "peak_bytes": 22793695232
+        }
+      ],
+      "sha256": "ba5f2c42558d3d8fd65ab9fac8e457beb2d73be37c1f8ec406f48e64d8c425e1"
+    }
+  ]
+}

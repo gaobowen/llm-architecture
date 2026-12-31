@@ -1,0 +1,37 @@
+{
+  "test_commit": "d60c1db7b6b772106e7579ff7824e7c73cdedf60",
+  "device": "A100",
+  "metric": "Relative L2 against FP32 recurrence with BF16 Q/K/V, beta, decay projection",
+  "cases": [
+    {
+      "length": 128,
+      "nonzero_state": false,
+      "errors": {
+        "output": 0.00426219,
+        "state": 0.00265102,
+        "dq": 0.00359869,
+        "dk": 0.0035994,
+        "dv": 0.00404105,
+        "draw": 0.00415022,
+        "dbeta": 0.0041305,
+        "dlog_rate": 0.00279555,
+        "dbias": 0.00423034
+      }
+    },
+    {
+      "length": 73,
+      "nonzero_state": true,
+      "errors": {
+        "output": 0.00483993,
+        "state": 0.0037931,
+        "dq": 0.0041713,
+        "dk": 0.0042433,
+        "dv": 0.00433487,
+        "draw": 0.00410563,
+        "dbeta": 0.00427905,
+        "dlog_rate": 0.00623244,
+        "dbias": 0.00381655
+      }
+    }
+  ]
+}

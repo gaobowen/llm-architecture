@@ -1,0 +1,236 @@
+{
+  "baseline": [
+    {
+      "length": 2048,
+      "questions": 100,
+      "answer_index_counts": [
+        20,
+        18,
+        33,
+        29
+      ],
+      "first_seven_digit_candidate_counts": [
+        19,
+        8,
+        14,
+        56
+      ],
+      "other_or_missing": 3,
+      "first_correct": 20,
+      "any_hit": 21
+    },
+    {
+      "length": 4096,
+      "questions": 100,
+      "answer_index_counts": [
+        18,
+        23,
+        31,
+        28
+      ],
+      "first_seven_digit_candidate_counts": [
+        31,
+        13,
+        8,
+        46
+      ],
+      "other_or_missing": 2,
+      "first_correct": 23,
+      "any_hit": 23
+    },
+    {
+      "length": 8192,
+      "questions": 100,
+      "answer_index_counts": [
+        21,
+        18,
+        33,
+        28
+      ],
+      "first_seven_digit_candidate_counts": [
+        2,
+        3,
+        2,
+        5
+      ],
+      "other_or_missing": 88,
+      "first_correct": 7,
+      "any_hit": 7
+    },
+    {
+      "length": 16384,
+      "questions": 100,
+      "answer_index_counts": [
+        20,
+        19,
+        35,
+        26
+      ],
+      "first_seven_digit_candidate_counts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "other_or_missing": 100,
+      "first_correct": 0,
+      "any_hit": 0
+    }
+  ],
+  "integral": [
+    {
+      "length": 2048,
+      "questions": 100,
+      "answer_index_counts": [
+        20,
+        18,
+        33,
+        29
+      ],
+      "first_seven_digit_candidate_counts": [
+        18,
+        10,
+        18,
+        51
+      ],
+      "other_or_missing": 3,
+      "first_correct": 16,
+      "any_hit": 18
+    },
+    {
+      "length": 4096,
+      "questions": 100,
+      "answer_index_counts": [
+        18,
+        23,
+        31,
+        28
+      ],
+      "first_seven_digit_candidate_counts": [
+        13,
+        12,
+        12,
+        41
+      ],
+      "other_or_missing": 22,
+      "first_correct": 20,
+      "any_hit": 20
+    },
+    {
+      "length": 8192,
+      "questions": 100,
+      "answer_index_counts": [
+        21,
+        18,
+        33,
+        28
+      ],
+      "first_seven_digit_candidate_counts": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "other_or_missing": 98,
+      "first_correct": 0,
+      "any_hit": 0
+    },
+    {
+      "length": 16384,
+      "questions": 100,
+      "answer_index_counts": [
+        20,
+        19,
+        35,
+        26
+      ],
+      "first_seven_digit_candidate_counts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "other_or_missing": 100,
+      "first_correct": 0,
+      "any_hit": 0
+    }
+  ],
+  "kda": [
+    {
+      "length": 2048,
+      "questions": 100,
+      "answer_index_counts": [
+        20,
+        18,
+        33,
+        29
+      ],
+      "first_seven_digit_candidate_counts": [
+        22,
+        8,
+        20,
+        50
+      ],
+      "other_or_missing": 0,
+      "first_correct": 23,
+      "any_hit": 24
+    },
+    {
+      "length": 4096,
+      "questions": 100,
+      "answer_index_counts": [
+        18,
+        23,
+        31,
+        28
+      ],
+      "first_seven_digit_candidate_counts": [
+        36,
+        10,
+        12,
+        42
+      ],
+      "other_or_missing": 0,
+      "first_correct": 26,
+      "any_hit": 26
+    },
+    {
+      "length": 8192,
+      "questions": 100,
+      "answer_index_counts": [
+        21,
+        18,
+        33,
+        28
+      ],
+      "first_seven_digit_candidate_counts": [
+        24,
+        23,
+        15,
+        37
+      ],
+      "other_or_missing": 1,
+      "first_correct": 28,
+      "any_hit": 28
+    },
+    {
+      "length": 16384,
+      "questions": 100,
+      "answer_index_counts": [
+        20,
+        19,
+        35,
+        26
+      ],
+      "first_seven_digit_candidate_counts": [
+        14,
+        15,
+        24,
+        22
+      ],
+      "other_or_missing": 25,
+      "first_correct": 22,
+      "any_hit": 22
+    }
+  ]
+}

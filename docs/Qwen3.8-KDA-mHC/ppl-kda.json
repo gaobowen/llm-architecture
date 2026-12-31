@@ -1,0 +1,75 @@
+{
+  "overall": {
+    "tokens": 156064037,
+    "nll_sum": 461204260.0765805,
+    "loss": 2.9552244638947824,
+    "ppl": 19.206033297067766
+  },
+  "by_source": {
+    "fineweb": {
+      "tokens": 100860032,
+      "nll_sum": 350135247.15850216,
+      "loss": 3.4714964908845376,
+      "ppl": 32.18487078971333
+    },
+    "finemath": {
+      "tokens": 20438749,
+      "nll_sum": 49659394.89549874,
+      "loss": 2.429669002515699,
+      "ppl": 11.355122940775637
+    },
+    "codeparrot": {
+      "tokens": 34765256,
+      "nll_sum": 61409618.02257958,
+      "loss": 1.7664077613172064,
+      "ppl": 5.849801688791018
+    }
+  },
+  "training_prefix": {
+    "tokens": 196608,
+    "nll_sum": 586727.3470643414,
+    "loss": 2.9842496086850048,
+    "ppl": 19.77166018630721
+  },
+  "config": {
+    "git": {
+      "commit": "e9819636072c7755610e3314528fd7d641c6dca6",
+      "dirty": false
+    },
+    "adapter": "qwen3.8-kda-mhc",
+    "checkpoint_sha256": "e138fda1d4b160f57dcee92d26327025a57b75fe0c9a53384fa8bf05f062d1f6",
+    "checkpoint_step": 2000,
+    "manifest_sha256": "a6b649f342e53252dbd65f660106d6a6d07ac6f8840a743b3e7a91aa1cffd1a9",
+    "torch_version": "2.12.1+cu126",
+    "device": "cuda",
+    "precision": "bf16",
+    "seq_len": 2048,
+    "batch_size": 4,
+    "world_size": 8,
+    "targets": 156064037,
+    "batches": 2382,
+    "prefix_targets": 196608
+  },
+  "elapsed_seconds": 511.97337757982314,
+  "tokens_per_second": 304828.4224030138,
+  "tokens_per_rank": [
+    19513344,
+    19513344,
+    19511589,
+    19505152,
+    19505152,
+    19505152,
+    19505152,
+    19505152
+  ],
+  "peak_bytes_per_rank": [
+    5277204480,
+    5277204480,
+    5277204480,
+    5277204480,
+    5277204480,
+    5277204480,
+    5277204480,
+    5277204480
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "min_distance": 2048,
+  "results": [
+    {
+      "distant": {
+        "niah_multikey_1": {
+          "ambiguous": 0,
+          "eligible": 0,
+          "hits": 0
+        },
+        "niah_multikey_2": {
+          "ambiguous": 0,
+          "eligible": 0,
+          "hits": 0
+        },
+        "niah_multikey_3": {
+          "ambiguous": 0,
+          "eligible": 0,
+          "hits": 0
+        }
+      },
+      "length": 2048,
+      "multi_target_hit_histograms": {
+        "niah_multiquery": {
+          "0": 58,
+          "1": 40,
+          "2": 2
+        },
+        "niah_multivalue": {
+          "0": 24,
+          "1": 76
+        }
+      }
+    },
+    {
+      "distant": {
+        "niah_multikey_1": {
+          "ambiguous": 0,
+          "eligible": 37,
+          "first_number_hits": 4,
+          "hits": 4
+        },
+        "niah_multikey_2": {
+          "ambiguous": 0,
+          "eligible": 41,
+          "first_number_hits": 0,
+          "hits": 0
+        },
+        "niah_multikey_3": {
+          "ambiguous": 0,
+          "eligible": 48,
+          "hits": 1
+        }
+      },
+      "length": 4096,
+      "multi_target_hit_histograms": {
+        "niah_multiquery": {
+          "0": 86,
+          "1": 14
+        },
+        "niah_multivalue": {
+          "0": 13,
+          "1": 87
+        }
+      }
+    },
+    {
+      "distant": {
+        "niah_multikey_1": {
+          "ambiguous": 0,
+          "eligible": 71,
+          "first_number_hits": 0,
+          "hits": 0
+        },
+        "niah_multikey_2": {
+          "ambiguous": 0,
+          "eligible": 75,
+          "first_number_hits": 0,
+          "hits": 0
+        },
+        "niah_multikey_3": {
+          "ambiguous": 0,
+          "eligible": 73,
+          "hits": 0
+        }
+      },
+      "length": 8192,
+      "multi_target_hit_histograms": {
+        "niah_multiquery": {
+          "0": 100
+        },
+        "niah_multivalue": {
+          "0": 57,
+          "1": 42,
+          "2": 1
+        }
+      }
+    },
+    {
+      "distant": {
+        "niah_multikey_1": {
+          "ambiguous": 0,
+          "eligible": 86,
+          "first_number_hits": 0,
+          "hits": 0
+        },
+        "niah_multikey_2": {
+          "ambiguous": 0,
+          "eligible": 86,
+          "first_number_hits": 0,
+          "hits": 0
+        },
+        "niah_multikey_3": {
+          "ambiguous": 0,
+          "eligible": 80,
+          "hits": 0
+        }
+      },
+      "length": 16384,
+      "multi_target_hit_histograms": {
+        "niah_multiquery": {
+          "0": 100
+        },
+        "niah_multivalue": {
+          "0": 100
+        }
+      }
+    }
+  ]
+}

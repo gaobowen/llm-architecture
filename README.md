@@ -36,10 +36,13 @@ uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/train.py \
 
 ## Qwen3.8-KDA-mHC 305M
 
+查看[八卡训练、完整验证集 PPL 与多键值检索对照](docs/Qwen3.8-KDA-mHC/README.md)。
+
 [KDA 实现](Qwen3_8-mHC/kda.py) 仅替换原版的 15 个线性注意力模块。按 [Kimi Linear 第 3、4 节](https://arxiv.org/abs/2510.26692) 使用逐键通道衰减、每值头一个写入系数、低秩 Sigmoid 输出门。遗忘门秩 128，输出门秩 416，保持 FFN 尺寸及全注意力层不变。总计 305,318,207 个参数。训练与多 token 预填充使用 FLA 分块算子，CPU 和单 token 解码使用 FP32 状态递推。沿用上节的 uv 环境、`gdn` 依赖与数据。
 
 ```bash
 export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+export PYTORCH_ALLOC_CONF=expandable_segments:True
 uv sync --locked --inexact --extra cu126 --extra gdn
 uv run --no-sync pytest -qs tests/test_kda.py
 RUN="runs/qwen38-kda-mhc-305m-$(date +%Y%m%d-%H%M%S)"
