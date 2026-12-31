@@ -191,6 +191,18 @@ def test_resume_and_reference_is_scorer_only(tmp_path, tiny, monkeypatch):
         analyze_ruler.analyze(data, out)
     with pytest.raises(ValueError, match="Resume"):
         evaluate_ruler.main([*args, "--resume", "--batch-size", "1"])
+    subset = tmp_path / "subset"
+    select = [*args, "--output-dir", str(subset), "--tasks", "vt"]
+    evaluate_ruler.main(select)
+    result = json.loads((subset / "results.json").read_text())
+    assert result["config"]["budgets"] == {"vt": 2}
+    assert result["results"][0]["by_task"] == {"vt": 50.0}
+    assert result["results"][0]["examples"] == 2
+    assert analyze_ruler.analyze(data, subset)["results"][0]["length"] == 32
+    with pytest.raises(ValueError, match="Resume"):
+        evaluate_ruler.main([*select, "--resume", "--tasks", "qa_1"])
+    with pytest.raises(SystemExit):
+        evaluate_ruler.parse_args([*args, "--tasks", "vt", "vt"])
     path.write_text("tamper")
     with pytest.raises(ValueError, match="checksum"):
         ruler.load_examples(data, manifest, 32)

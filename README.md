@@ -54,6 +54,33 @@ uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/evaluate.py \
   --output-dir "$RUN/ppl"
 ```
 
+用原版和 Integral 版本同一步数的运行目录作为 `BASE` 和 `INTEGRAL`。比较训练日志时检查数据清单、共享配置、学习率、步数、累计目标数及每卡显存。多键值检索使用[已准备的 RULER 数据](#准备评测数据)。运行 Integral 评测时需先按下节设置官方算子的 `PYTHONPATH`。
+
+```bash
+uv run --no-sync python Qwen3_8-mHC/compare_integral.py --steps 2000 \
+  --baseline "$BASE/train" --integral "$INTEGRAL/train" --kda "$RUN/train" \
+  --output-dir "$RUN/comparison"
+RULER="$DATA_DIR/benchmarks/hysparse2-v1/ruler"
+for version in baseline integral kda; do
+  case "$version" in
+    baseline) adapter=qwen3.8-mhc; source_run="$BASE" ;;
+    integral) adapter=qwen3.8-integral-mhc; source_run="$INTEGRAL" ;;
+    kda) adapter=qwen3.8-kda-mhc; source_run="$RUN" ;;
+  esac
+  common=(--adapter "$adapter" --device cuda --precision bf16
+          --checkpoint "$source_run/train/latest.pt" --data-dir "$RULER")
+  uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/evaluate_ruler.py \
+    "${common[@]}" --batch-size 8 --max-gap 32 --output-dir "$RUN/ruler-$version" \
+    --tasks niah_multikey_1 niah_multikey_2 niah_multikey_3 niah_multivalue niah_multiquery
+  uv run --no-sync python scripts/analyze_ruler.py --data-dir "$RULER" \
+    --run-dir "$RUN/ruler-$version" > "$RUN/ruler-$version/analysis.json"
+  uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/probe_key_binding.py \
+    "${common[@]}" --batch-size 4 --pairs 100 --seed 42 --output-dir "$RUN/binding-$version"
+done
+```
+
+`evaluate_ruler.py --tasks` 只对选定任务做等权平均，省略参数时仍跑完整 RULER。另用[配对测试](scripts/probe_key_binding.py)评估同一正文中只更换查询键的效果。文中包含 16 条同格式数字事实，目标数 N 在 2–6 之间均衡分配。对每个候选七位数计算条件对数似然之和，统计前 N 名对目标与另一组目标的召回率。配对准确率比较正确配对与交换配对的平均对数似然，平局计半。此项提供候选集合，独立于 RULER 自由生成分数。
+
 ## Qwen3.8-Integral-mHC 314M
 
 [八卡 2,000 步对照报告](docs/Qwen3.8-Integral-mHC/README.md) 包含训练曲线、完整验证集及分领域 PPL、四种上下文长度下的慢状态读出消融。

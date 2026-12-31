@@ -30,6 +30,9 @@ def parse_args(argv):
     )
     parser.add_argument("--lengths", nargs="+", type=int, help="Default: all prepared lengths")
     parser.add_argument(
+        "--tasks", nargs="+", choices=list(ruler.BUDGETS), help="Default: all tasks"
+    )
+    parser.add_argument(
         "--cuda-graph", action="store_true", help="Capture a static decoder per batch"
     )
     parser.add_argument(
@@ -37,6 +40,8 @@ def parse_args(argv):
     )
     parser.add_argument("--resume", action="store_true", help="Reuse matching completed batches")
     args = parser.parse_args(argv)
+    if args.tasks and len(set(args.tasks)) != len(args.tasks):
+        parser.error("Use distinct RULER tasks")
     if args.cuda_graph and args.device != "cuda":
         parser.error("--cuda-graph requires CUDA")
     if args.cuda_graph and args.adapter not in HYSPARSE_ADAPTERS:
@@ -77,7 +82,7 @@ def predict(adapter, tokenizer, batch, device, bf16, cuda_graph=False):
 def score_length(args, adapter, tokenizer, manifest, length, device, rank, world):
     directory = args.output_dir / str(length)
     directory.mkdir(exist_ok=True)
-    examples = ruler.load_examples(args.data_dir, manifest, length)
+    examples = ruler.load_examples(args.data_dir, manifest, length, args.tasks)
     groups = list(ruler.batches(examples, args.batch_size, args.max_gap))
 
     result = run_batches(
@@ -107,7 +112,7 @@ def score_length(args, adapter, tokenizer, manifest, length, device, rank, world
     atomic_text(predictions, "".join(json.dumps(r) + "\n" for r in rows))
     result = {
         "length": length,
-        **ruler.summarize(rows),
+        **ruler.summarize(rows, args.tasks),
         "batches": len(groups),
         "predictions_sha256": sha256(predictions),
         "ranks": stats,
@@ -154,6 +159,9 @@ def evaluate(args, device, rank, world):
             "batch_size": args.batch_size,
             "max_gap": args.max_gap,
         }
+        if args.tasks:
+            config["tasks"] = args.tasks
+            config["budgets"] = {task: ruler.BUDGETS[task] for task in args.tasks}
         if args.triton_ports:
             config["triton_ports"] = True
         path = out / "config.json"

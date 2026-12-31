@@ -48,6 +48,9 @@ def analyze(data, run):
     manifest = ruler.load_manifest(data)
     result = json.loads((run / "results.json").read_text())
     config = result["config"]
+    tasks = config.get("tasks")
+    if tasks and config["budgets"] != {task: ruler.BUDGETS[task] for task in tasks}:
+        raise ValueError("Generation budgets disagree with the selected tasks")
     if config["manifest_sha256"] != sha256(data / "manifest.json"):
         raise ValueError("Dataset checksum disagrees with run")
     if [r["length"] for r in result["results"]] != config["lengths"]:
@@ -60,10 +63,10 @@ def analyze(data, run):
         path = run / str(length) / "predictions.jsonl"
         if sha256(path) != summary["predictions_sha256"]:
             raise ValueError(f"Prediction checksum mismatch for {length}")
-        examples = ruler.load_examples(data, manifest, length)
+        examples = ruler.load_examples(data, manifest, length, tasks)
         examples.sort(key=lambda ex: (ex.task, ex.index))
         rows = ruler.read_part(path, examples)
-        if any(summary[k] != value for k, value in ruler.summarize(rows).items()):
+        if any(summary[k] != value for k, value in ruler.summarize(rows, tasks).items()):
             raise ValueError(f"Scoring mismatch for {length}")
         metrics = retrieval(rows, examples, tokenizer, distance)
         out["results"].append({"length": length, **metrics})

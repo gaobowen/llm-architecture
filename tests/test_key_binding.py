@@ -119,3 +119,48 @@ def test_bootstrap_clusters_both_questions():
     a = {k: np.tile([1.0, 0.0], 6) for k in INTERVALS}
     b = {k: 1 - x for k, x in a.items()}
     assert contrast(a, b, w)["first"]["ci95_pp"] == [0.0, 0.0]
+
+
+@pytest.mark.parametrize("arch", ["qwen3.8-mhc", "qwen3.8-integral-mhc", "qwen3.8-kda-mhc"])
+def test_probe_branched_scores_match_full_forward(arch):
+    from scripts.probe_key_binding import candidate_scores
+
+    torch.manual_seed(130)
+    config, constructor = ARCHITECTURES[arch]
+    model = constructor(config.tiny(vocab_size=43)).eval()
+    prompts = torch.randint(43, (2, 19))
+    options = torch.randint(43, (2, 4, 8))
+    with torch.inference_mode():
+        scores = candidate_scores(model, prompts, options, False)
+        x = torch.cat((prompts.repeat_interleave(4, 0), options.flatten(0, 1)), dim=1)
+        logits = model(x[:, :-1]).logits[:, -7:]
+        ref = logits.log_softmax(-1).gather(-1, x[:, -7:, None]).sum(1).reshape_as(scores)
+        torch.testing.assert_close(scores, ref, atol=1e-5, rtol=1e-5)
+
+
+def test_paired_probe_cancels_value_preferences():
+    from scripts.probe_key_binding import summarize
+
+    task = kb.TASKS[1]
+    rows = [
+        {
+            "task": task,
+            "pair": 0,
+            "side": side,
+            "wanted": wanted,
+            "alternate": alternate,
+            "logprobs": [-1.0, -1.0, -3.0, -3.0] + [-4.0] * 12,
+        }
+        for side, (wanted, alternate) in enumerate([([0, 1], [2, 3]), ([2, 3], [0, 1])])
+    ]
+    neutral = summarize(rows)[task]
+    assert neutral["pair_accuracy"] == 0.5
+    assert neutral["recall_at_n"] == neutral["alternate_recall_at_n"] == 0.5
+    rows[1]["logprobs"][:4] = [-4.0, -4.0, -3.0, -3.0]
+    matched = summarize(rows)[task]
+    assert matched["pair_accuracy"] == matched["recall_at_n"] == 1
+    assert matched["alternate_recall_at_n"] == 0
+    assert matched["chance_recall"] == 0.125
+    rows[0]["alternate"] = [8, 9]
+    with pytest.raises(ValueError, match="swap"):
+        summarize(rows)

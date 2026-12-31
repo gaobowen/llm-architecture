@@ -193,6 +193,17 @@ def test_comparison_checks_model_and_training_protocol(tmp_path):
         (path / "metrics.jsonl").write_text(json.dumps(event) + "\n")
     summary, rows = compare(*paths, steps=1)
     assert summary["tokens"] == 64 and rows[0]["integral_loss"] == 3
+    kda = tmp_path / "qwen3.8-kda-mhc"
+    kda.mkdir()
+    kcfg = {**config, "model": asdict(ARCHITECTURES[kda.name][0]()), "architecture": kda.name}
+    (kda / "config.json").write_text(json.dumps(kcfg))
+    (kda / "metrics.jsonl").write_bytes((paths[0] / "metrics.jsonl").read_bytes())
+    _, rows = compare(*paths, steps=1, kda=kda)
+    assert rows[0]["kda_loss"] == 3
+    kcfg["model"]["intermediate_size"] -= 16
+    (kda / "config.json").write_text(json.dumps(kcfg))
+    with pytest.raises(ValueError, match="matched 305M"):
+        compare(*paths, steps=1, kda=kda)
     for key, value in [("seed", 0), ("model", dict(config["model"], intermediate_size=512))]:
         (paths[1] / "config.json").write_text(json.dumps({**config, key: value}))
         with pytest.raises(ValueError):

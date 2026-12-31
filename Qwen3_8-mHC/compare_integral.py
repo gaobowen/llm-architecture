@@ -1,4 +1,4 @@
-"""Compare the two Qwen3.8-mHC runs on matching optimizer steps."""
+"""Compare Qwen3.8-mHC, Integral and optionally KDA on matching optimizer steps."""
 
 import argparse
 import csv
@@ -13,7 +13,7 @@ if not __package__:
 metrics = import_module("HySparse2-Loom.compare_hybrid")
 
 
-def compare(baseline, integral, steps):
+def compare(baseline, integral, steps, *, kda=None):
     runs = {"baseline": metrics.read_run(baseline), "integral": metrics.read_run(integral)}
     base, candidate = (cfg for cfg, _, _ in runs.values())
     if base["architecture"] != "qwen3.8-mhc" or candidate["architecture"] != "qwen3.8-integral-mhc":
@@ -25,6 +25,15 @@ def compare(baseline, integral, steps):
             raise ValueError(f"Invalid {key}")
     if model != base["model"] or model["residual_mode"] != "mhc":
         raise ValueError("Expected matching mHC backbones")
+    if kda is not None:
+        runs["kda"] = metrics.read_run(kda)
+        k = runs["kda"][0]
+        metrics.validate_training(base, k)
+        if k["architecture"] != "qwen3.8-kda-mhc" or k["model"] != {
+            **model,
+            "kda_output_rank": 416,
+        }:
+            raise ValueError("Expected the matched 305M KDA model")
     return metrics.summarize_runs(runs, steps)
 
 
@@ -33,8 +42,9 @@ if __name__ == "__main__":
     for name in ("baseline", "integral", "output-dir"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--steps", type=int, default=2000)
+    parser.add_argument("--kda", type=Path)
     args = parser.parse_args()
-    summary, rows = compare(args.baseline, args.integral, args.steps)
+    summary, rows = compare(args.baseline, args.integral, args.steps, kda=args.kda)
     args.output_dir.mkdir(exist_ok=True, parents=True)
     (args.output_dir / "summary.json").write_text(
         json.dumps(summary, indent=2, allow_nan=False) + "\n"

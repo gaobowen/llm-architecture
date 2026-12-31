@@ -54,9 +54,13 @@ def load_manifest(directory):
     return manifest
 
 
-def load_examples(directory, manifest, length):
+def load_examples(directory, manifest, length, tasks=None):
     rows = []
-    for name, budget in BUDGETS.items():
+    tasks = list(BUDGETS) if tasks is None else tasks
+    if not tasks or len(set(tasks)) != len(tasks) or not set(tasks) <= BUDGETS.keys():
+        raise ValueError("Expected distinct RULER tasks")
+    for name in tasks:
+        budget = BUDGETS[name]
         path = directory / str(length) / name / "test.jsonl"
         entry = manifest["files"][f"{length}/{name}"]
         if sha256(path) != entry["sha256"] or entry["max_new_tokens"] != budget:
@@ -108,11 +112,14 @@ def read_part(path, batch):
     return rows
 
 
-def summarize(rows):
+def summarize(rows, tasks=None):
     scores = defaultdict(list)
     for r in rows:
         scores[r["task"]].append(r["score"])
-    by_task = {name: round(sum(scores[name]) / len(scores[name]) * 100, 2) for name in BUDGETS}
+    tasks = BUDGETS if tasks is None else tasks
+    if not tasks or set(scores) != set(tasks):
+        raise ValueError("Scored RULER tasks disagree with the requested selection")
+    by_task = {name: round(sum(scores[name]) / len(scores[name]) * 100, 2) for name in tasks}
     return {
         "score": round(mean(by_task.values()), 2),
         "by_task": by_task,
