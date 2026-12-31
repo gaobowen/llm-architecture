@@ -1,6 +1,6 @@
 # llm-architecture
 
-在相同训练预算下比较语言模型架构。当前实验对比 HySparse2 的四路 mHC 与 Loom 双流连接，后续还计划加入全注意力 Transformer。各组使用同一份分词结果、文档顺序和验证集。
+在相同训练预算下比较语言模型架构。当前实验包括 HySparse2 的四路 mHC、Loom、GR 和 Qwen3.8 风格的混合注意力加 mHC。各组使用同一份分词结果、文档顺序和验证集。
 
 各架构的设计与实验记录按目录整理，见 [HySparse2](docs/HySparse2/README.md) 和 [HySparse2-Loom](docs/HySparse2-Loom/README.md)。
 
@@ -12,6 +12,27 @@
 uv sync --locked
 uv run --locked python scripts/prepare_data.py --help
 ```
+
+## Qwen3.8-mHC 305M
+
+[Qwen3_8-mHC](Qwen3_8-mHC/) 按 [Qwen3.8-27B 稠密文本结构](https://huggingface.co/Qwen/Qwen3.8-27B#model-overview) 缩放到 305,377,862 个参数。从头训练，沿用 SmolLM2 的 49,152 词表、共享嵌入和项目优化器。5 组各含 3 层 Gated DeltaNet 和 1 层门控全注意力，每层都有 SwiGLU。默认使用四路完整 mHC，20 轮 Sinkhorn。可用 `--residual-mode mhc_identity` 切换到原 HySparse2 的单位阵跳连，此时参数量会降低。
+
+CPU 小模型使用逐 token 递推。CUDA BF16 训练使用 [FLA](https://github.com/fla-org/flash-linear-attention) 的分块 Gated Delta Rule，需启用 `gdn` 可选依赖。下列八卡命令使用既有预处理数据和完整一轮的 WSD 计划，停在第 2,000 步。
+
+```bash
+uv run --locked --extra cpu pytest -q tests/test_qwen38.py
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-cu126" OMP_NUM_THREADS=2 PYTHONUNBUFFERED=1
+uv sync --locked --inexact --extra cu126 --extra gdn
+uv run --no-sync pytest -q tests/test_qwen38.py
+RUN="runs/qwen38-mhc-305m-$(date +%Y%m%d-%H%M%S)"
+uv run --no-sync torchrun --standalone --nproc-per-node=8 scripts/train.py \
+  --architecture qwen3.8-mhc --residual-mode mhc --device cuda --precision bf16 \
+  --data-dir "$DATA_DIR/processed/smollm2" --output-dir "$RUN/train" \
+  --seed 42 --seq-len 2048 --batch-size 4 --grad-accum 3 --stop-after 2000 \
+  --lr 0.001 --grad-clip 1.0 --log-every 1 --eval-every 100 --eval-batches 3 --save-every 100
+```
+
+使用 `--adapter qwen3.8-mhc` 加载检查点。支持 PPL、对数似然与普通增量生成。GDN 缓存由卷积历史和递推状态组成，全注意力层缓存各自的 K/V。HySparse2 专用的锚点 Top-K 指标和静态解码图不适用于此模型。
 
 ## HySparse2 稠密模型
 

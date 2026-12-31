@@ -14,7 +14,7 @@ import torch.distributed as dist
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from evaluation.adapters import ADAPTERS
+from evaluation.adapters import HYSPARSE_ADAPTERS
 from evaluation.batching import atomic_json
 from evaluation.perplexity import ValidationSet
 from evaluation.runtime import prepare_output, run_distributed
@@ -28,7 +28,7 @@ def parse_args(argv=None, *, loom_only=False):
     if loom_only:
         parser.set_defaults(adapter="hysparse2-loom")
     else:
-        parser.add_argument("--adapter", choices=ADAPTERS, required=True)
+        parser.add_argument("--adapter", choices=HYSPARSE_ADAPTERS, required=True)
     for name in ("checkpoint", "data-dir", "output-dir"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--lengths", nargs="+", type=int, default=[2048, 16384])
@@ -233,7 +233,7 @@ def summarize(ranks, batch, length):
 @torch.inference_mode()
 def evaluate(args, device, rank, world, *, benchmark=bench, aggregate=summarize, metadata=None):
     prepare_output(args.output_dir, rank)
-    adapter = ADAPTERS[args.adapter](args.checkpoint, device)
+    adapter = HYSPARSE_ADAPTERS[args.adapter](args.checkpoint, device)
     data = ValidationSet.open(args.data_dir, adapter.manifest_sha256)
     if max(args.lengths) * max(args.batch_sizes) * world > len(data.tokens):
         raise ValueError("Insufficient disjoint validation tokens")

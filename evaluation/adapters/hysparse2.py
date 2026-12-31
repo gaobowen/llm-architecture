@@ -8,8 +8,8 @@ import torch
 from scripts.architectures import ARCHITECTURES
 
 
-class HySparse2Adapter:
-    architecture = "hysparse2"
+class NativeAdapter:
+    architecture: str
 
     def __init__(self, checkpoint: Path, device: torch.device):
         state = torch.load(checkpoint, map_location="cpu", mmap=True, weights_only=True)
@@ -42,6 +42,21 @@ class HySparse2Adapter:
         hidden, _ = self.model.model(inputs[:, prefix:], cache=cache)
         return self.model.lm_head(hidden[positions])
 
+    def prefill(self, inputs):
+        return self.model.prefill(inputs)
+
+    def decode(self, inputs, cache):
+        result = self.model(inputs, cache=cache, use_cache=True, last_token_only=True)
+        return result.logits[:, -1], result.cache
+
+
+class Qwen38Adapter(NativeAdapter):
+    architecture = "qwen3.8-mhc"
+
+
+class HySparse2Adapter(NativeAdapter):
+    architecture = "hysparse2"
+
     @torch.inference_mode()
     def mqar(
         self, inputs: torch.Tensor, suffix: int, *, cached: bool = False
@@ -67,13 +82,6 @@ class HySparse2Adapter:
             raise RuntimeError("Expected one selection per anchor")
         # The vocabulary projection is position-wise. Skip non-query logits at long lengths.
         return self.model.lm_head(hidden[:, -suffix::2]), torch.stack(selected)
-
-    def prefill(self, inputs):
-        return self.model.prefill(inputs)
-
-    def decode(self, inputs, cache):
-        result = self.model(inputs, cache=cache, use_cache=True, last_token_only=True)
-        return result.logits[:, -1], result.cache
 
 
 class LoomAdapter(HySparse2Adapter):

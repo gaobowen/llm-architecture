@@ -1,4 +1,4 @@
-"""Pretrain dense HySparse2 on a prepared SmolLM2 corpus, locally or under torchrun."""
+"""Pretrain a registered model on a prepared SmolLM2 corpus, locally or under torchrun."""
 
 import argparse
 import json

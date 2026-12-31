@@ -14,7 +14,7 @@ import torch.distributed as dist
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from evaluation.adapters import ADAPTERS
+from evaluation.adapters import HYSPARSE_ADAPTERS
 from evaluation.mqar import MQAR
 from evaluation.runtime import add_runtime_args, prepare_output, run_distributed
 from scripts.prepare_data import sha256
@@ -23,7 +23,7 @@ from scripts.train import git_info, log_event
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    add_runtime_args(parser)
+    add_runtime_args(parser, adapters=HYSPARSE_ADAPTERS)
     parser.add_argument("--lengths", type=int, nargs="+", default=[2048, 4096, 8192, 16384])
     parser.add_argument("--pairs", type=int, default=64)
     parser.add_argument("--sequences", type=int, default=512, help="Global examples per length")
@@ -91,7 +91,7 @@ def evaluate_length(task, adapter, args, device, rank, world_size):
 
 def evaluate(args, device, rank, world_size):
     prepare_output(args.output_dir, rank)
-    adapter = ADAPTERS[args.adapter](args.checkpoint, device)
+    adapter = HYSPARSE_ADAPTERS[args.adapter](args.checkpoint, device)
     cfg = adapter.model.config
     tasks = [
         MQAR(length, args.pairs, args.seed, cfg.vocab_size, cfg.window_size, cfg.top_k)

@@ -9,8 +9,8 @@ import torch.distributed as dist
 from evaluation.adapters import ADAPTERS
 
 
-def add_runtime_args(parser):
-    parser.add_argument("--adapter", choices=ADAPTERS, default="hysparse2")
+def add_runtime_args(parser, *, adapters=ADAPTERS):
+    parser.add_argument("--adapter", choices=adapters, default="hysparse2")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument(

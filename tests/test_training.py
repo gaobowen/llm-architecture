@@ -158,6 +158,7 @@ def test_budget_and_manifest_checks(data_dir):
     [
         ("hysparse2", False, None),
         ("hysparse2-gr", False, None),
+        ("qwen3.8-mhc", False, None),
         ("hysparse2-hybrid-loom", False, None),
         ("hysparse2-loom", False, None),
         ("hysparse2-loom", True, None),
@@ -169,15 +170,17 @@ def test_resume_matches_uninterrupted_run(
 ):
     # Keep the full stack of attention types, but avoid large checkpoints in CI.
     config_cls, _ = train.ARCHITECTURES[architecture]
-    cfg = replace(
-        config_cls.tiny(vocab_size=97),
-        rope_dim=8,
-        hidden_size=32,
-        intermediate_size=64,
-        num_heads=2,
-        head_dim=16,
-        sparse_layers_per_block=1,
-    )
+    cfg = config_cls.tiny(vocab_size=97)
+    if architecture != "qwen3.8-mhc":
+        cfg = replace(
+            cfg,
+            rope_dim=8,
+            hidden_size=32,
+            intermediate_size=64,
+            num_heads=2,
+            head_dim=16,
+            sparse_layers_per_block=1,
+        )
     monkeypatch.setattr(config_cls, "tiny", staticmethod(lambda: cfg))
     args = [
         "--architecture",

@@ -7,11 +7,11 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from HySparse2.decode import StaticDecoder
-from scripts.architectures import ARCHITECTURES
+from scripts.architectures import HYSPARSE_ARCHITECTURES
 
 
 def small(name, top_k=5):
-    config, model = ARCHITECTURES[name]
+    config, model = HYSPARSE_ARCHITECTURES[name]
     cfg = replace(
         config.tiny(vocab_size=59),
         window_size=4,
@@ -23,7 +23,7 @@ def small(name, top_k=5):
     return model(cfg).eval()
 
 
-@pytest.mark.parametrize("name", ARCHITECTURES)
+@pytest.mark.parametrize("name", HYSPARSE_ARCHITECTURES)
 @pytest.mark.parametrize("top_k", [0, 5])
 @torch.inference_mode()
 def test_static_decode(name, top_k):
@@ -73,7 +73,7 @@ def test_trimmed_prefill_preserves_cache_and_skips_last_output(monkeypatch):
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA graph test")
-@pytest.mark.parametrize("name", ARCHITECTURES)
+@pytest.mark.parametrize("name", HYSPARSE_ARCHITECTURES)
 @torch.inference_mode()
 def test_graph_reuse(name):
     torch.manual_seed(13)

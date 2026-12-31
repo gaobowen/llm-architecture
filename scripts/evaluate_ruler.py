@@ -12,7 +12,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluation import ruler
-from evaluation.adapters import ADAPTERS
+from evaluation.adapters import ADAPTERS, HYSPARSE_ADAPTERS
 from evaluation.batching import atomic_json, atomic_text, run_batches
 from evaluation.generation import generate
 from evaluation.runtime import add_runtime_args, prepare_output, run_distributed
@@ -39,6 +39,8 @@ def parse_args(argv):
     args = parser.parse_args(argv)
     if args.cuda_graph and args.device != "cuda":
         parser.error("--cuda-graph requires CUDA")
+    if args.cuda_graph and args.adapter not in HYSPARSE_ADAPTERS:
+        parser.error("The static KV decoder requires a HySparse2 adapter")
     if args.triton_ports and (
         args.adapter != "hysparse2-loom" or args.device != "cuda" or args.precision == "fp32"
     ):
